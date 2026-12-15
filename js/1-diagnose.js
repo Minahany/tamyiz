@@ -1,0 +1,1638 @@
+/* Tamyiz — diagnosis engine.
+   ---------------------------------------------------------------------
+   This file decides the mistake type by *analysing the working*, not by
+   matching the text against a stored answer. The whole pipeline is:
+
+     1. parse      each line into an expression or an equation (real AST)
+     2. compare    consecutive lines: does line n+1 follow from line n?
+     3. explain    when it does not, try single-fault hypotheses and keep
+                   the one that turns the line back into a valid step
+     4. name       the type from the hypothesis that explained the break
+
+   The four published types are all defined by a *transformation* of the
+   maths, so they are all detectable as a single fault in a step:
+
+     sign                one term's sign changed, nothing else
+     order-of-operations the operators were applied in another order
+     misread-question    the answer is a different quantity than asked
+     unit                a quantity's unit was not converted before use
+
+   Nothing here looks at the stored problem list. `data/problem-set.json`
+   is only used for the hand-written explanations of the five samples.
+
+   Plain browser JavaScript. No framework, no build step, no npm.
+   Loaded after app.js (it needs TZ.D) and before screens.js/actions.js.
+   --------------------------------------------------------------------- */
+(function (global) {
+  'use strict';
+
+  var TZ = global.TZ;
+
+  /* =================================================================== */
+  /* 1. Exact arithmetic                                                 */
+  /* =================================================================== */
+  /* Every number is a rational {n, d} so 0.1 + 0.2 === 0.3 exactly and a
+     comparison never fails because of a floating point tail. Values stay
+     small: a student's working has no numbers big enough to overflow. */
+  function gcd(a, b) {
+    a = Math.abs(a); b = Math.abs(b);
+    while (b) { var t = a % b; a = b; b = t; }
+    return a || 1;
+  }
+  function R(n, d) {
+    if (d === undefined) d = 1;
+    if (!d) return null;
+    if (d < 0) { n = -n; d = -d; }
+    var g = gcd(n, d);
+    return { n: n / g, d: d / g };
+  }
+  function rAdd(a, b) { return R(a.n * b.d + b.n * a.d, a.d * b.d); }
+  function rSub(a, b) { return R(a.n * b.d - b.n * a.d, a.d * b.d); }
+  function rMul(a, b) { return R(a.n * b.n, a.d * b.d); }
+  function rDiv(a, b) { if (!b || b.n === 0) return null; return R(a.n * b.d, a.d * b.n); }
+  function rNeg(a) { return R(-a.n, a.d); }
+  function rEq(a, b) { return !!a && !!b && a.n === b.n && a.d === b.d; }
+  function rIsZero(a) { return !!a && a.n === 0; }
+  function rNum(a) { return a.n / a.d; }
+  var ZERO = R(0), ONE = R(1);
+
+  /* "12", "3.25", "0.5" -> rational. Exact: 3.25 is 13/4, never 3.2499. */
+  function rFromDecimal(text) {
+    var s = String(text).replace(/,/g, '');
+    var dot = s.indexOf('.');
+    if (dot < 0) return R(parseInt(s, 10), 1);
+    var whole = s.slice(0, dot) || '0';
+    var frac = s.slice(dot + 1).replace(/0+$/, '');
+    if (!frac) return R(parseInt(whole, 10), 1);
+    var den = Math.pow(10, frac.length);
+    return R(parseInt(whole, 10) * den + parseInt(frac, 10), den);
+  }
+
+  /* =================================================================== */
+  /* 2. Text normalisation                                               */
+  /* =================================================================== */
+  /* One source character in, one character out, always. That keeps every
+     character offset in the original string valid, which is what lets the
+     engine quote the exact characters it is judging. Arabic-Indic digits,
+     the real minus sign, the real multiplication and division signs all
+     become their ASCII twin here and nowhere else. */
+  var DIGIT_MAP = {};
+  '٠١٢٣٤٥٦٧٨٩'.split('').forEach(function (c, i) { DIGIT_MAP[c] = String(i); });
+  '۰۱۲۳۴۵۶۷۸۹'.split('').forEach(function (c, i) { DIGIT_MAP[c] = String(i); });
+  var CHAR_MAP = {
+    '\u2212': '-', '\u2013': '-', '\u2014': '-', '\u2010': '-', '\u2011': '-',
+    '\u00d7': '*', '\u2715': '*', '\u00b7': '*', '\u22c5': '*', '\u2219': '*',
+    '\u00f7': '/', '\u2215': '/', '\u2044': '/',
+    '\u066b': '.', '\u066c': '', '\u00a0': ' ', '\u060c': ' ', '\u061b': ' '
+  };
+  function normalize(s) {
+    var str = String(s == null ? '' : s), out = '';
+    for (var i = 0; i < str.length; i++) {
+      var c = str[i];
+      if (DIGIT_MAP[c] !== undefined) out += DIGIT_MAP[c];
+      else if (CHAR_MAP[c] !== undefined) out += CHAR_MAP[c];
+      else out += c;
+    }
+    return out;
+  }
+  function spaces(n) { var s = ''; while (n-- > 0) s += ' '; return s; }
+  function isDigit(c) { return c >= '0' && c <= '9'; }
+  function isLatin(c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+  function isArabicLetter(c) {
+    var k = c.charCodeAt(0);
+    return (k >= 0x0620 && k <= 0x064a) || (k >= 0x066e && k <= 0x06d3) || k === 0x0621;
+  }
+
+  /* =================================================================== */
+  /* 3. Units                                                            */
+  /* =================================================================== */
+  /* A unit is only recognised when it sits right after a number, which is
+     how a unit is written in a school problem. The unit text is then
+     blanked out with spaces before the maths is parsed, so "72 كم/س × 30"
+     reaches the parser as "72       * 30" with the offsets untouched. */
+  var UNIT_TABLE = [
+    /* speed: length per time */
+    { re: /^(كم|كيلومتر|km|م|متر)\s*\/\s*(ساعة|ساعات|س|h|hour|hr|ثانية|ث|s|sec)$/i, dim: 'speed', num: 'length', den: 'time' },
+    /* length */
+    { re: /^(كيلومترات|كيلومتر|كم|km)$/i, dim: 'length', base: 'm', factor: 1000 },
+    { re: /^(سنتيمتر|سم|cm)$/i, dim: 'length', base: 'm', factor: 0.01 },
+    { re: /^(مليمتر|ملم|mm)$/i, dim: 'length', base: 'm', factor: 0.001 },
+    { re: /^(متر|متر|م|m)$/i, dim: 'length', base: 'm', factor: 1 },
+    /* time */
+    { re: /^(ساعة|ساعات|س|h|hour|hr|hrs)$/i, dim: 'time', base: 's', factor: 3600 },
+    { re: /^(دقيقة|دقايق|دقائق|د|min|mins|minute|minutes)$/i, dim: 'time', base: 's', factor: 60 },
+    { re: /^(ثانية|ثواني|ث|s|sec|secs|second|seconds)$/i, dim: 'time', base: 's', factor: 1 },
+    /* mass */
+    { re: /^(كيلوجرام|كجم|kg)$/i, dim: 'mass', base: 'g', factor: 1000 },
+    { re: /^(جرام|جم|g)$/i, dim: 'mass', base: 'g', factor: 1 },
+    /* volume */
+    { re: /^(لتر|L|liter|litre)$/i, dim: 'volume', base: 'L', factor: 1 },
+    { re: /^(مليلتر|مل|ml)$/i, dim: 'volume', base: 'L', factor: 0.001 }
+  ];
+  var TIME_FACTOR = { 'h': 3600, 'س': 3600, 'ساعة': 3600, 'ساعات': 3600, 'min': 60, 'دقيقة': 60, 'دقايق': 60, 'دقائق': 60, 'د': 60, 's': 1, 'ث': 1, 'ثانية': 1, 'ثواني': 1 };
+  var LEN_FACTOR = { 'km': 1000, 'كم': 1000, 'كيلومتر': 1000, 'm': 1, 'م': 1, 'متر': 1, 'cm': 0.01, 'سم': 0.01, 'mm': 0.001, 'ملم': 0.001 };
+
+  function lookupUnit(text) {
+    var t = String(text).replace(/\s+/g, ' ').trim();
+    for (var i = 0; i < UNIT_TABLE.length; i++) {
+      var u = UNIT_TABLE[i];
+      var m = u.re.exec(t);
+      if (!m) continue;
+      if (u.dim === 'speed') {
+        return {
+          dim: 'speed', label: t, num: 'length', den: 'time',
+          numFactor: LEN_FACTOR[m[1].toLowerCase()] || LEN_FACTOR[m[1]] || 1,
+          denFactor: TIME_FACTOR[m[2].toLowerCase()] || TIME_FACTOR[m[2]] || 1,
+          factor: (LEN_FACTOR[m[1].toLowerCase()] || 1) / (TIME_FACTOR[m[2].toLowerCase()] || 1)
+        };
+      }
+      return { dim: u.dim, label: t, base: u.base, factor: u.factor };
+    }
+    return null;
+  }
+
+  /* Find "<number> <unit>" pairs in a normalised line. Returns the quantity
+     list; the caller blanks the unit characters out before parsing. */
+  function findQuantities(norm) {
+    var out = [], i = 0;
+    while (i < norm.length) {
+      if (!isDigit(norm[i])) { i++; continue; }
+      var start = i;
+      while (i < norm.length && (isDigit(norm[i]) || norm[i] === ',' || norm[i] === '.')) i++;
+      var numEnd = i;
+      var value = rFromDecimal(norm.slice(start, numEnd).replace(/[.,]$/, ''));
+      var j = i;
+      while (j < norm.length && norm[j] === ' ') j++;
+      /* a unit is a run of letters, or a letter run with an inner slash */
+      var k = j, seen = false;
+      while (k < norm.length && (isLatin(norm[k]) || isArabicLetter(norm[k]) || norm[k] === '/' || norm[k] === '²')) {
+        if (norm[k] !== '/') seen = true;
+        k++;
+      }
+      if (!seen) { continue; }
+      var unitText = norm.slice(j, k);
+      var unit = lookupUnit(unitText);
+      if (!unit) { i = j; continue; }
+      /* a single Latin letter is only a unit at the end of the line */
+      if (unitText.length === 1 && isLatin(unitText) && /\S/.test(norm.slice(k))) { i = j; continue; }
+      out.push({ value: value, unit: unit, numStart: start, numEnd: numEnd, unitStart: j, unitEnd: k, text: norm.slice(start, k) });
+      i = k;
+    }
+    return out;
+  }
+
+  /* =================================================================== */
+  /* 4. Tokenizer                                                        */
+  /* =================================================================== */
+  /* Tokens carry [start,end) offsets into the normalised (and therefore
+     into the original) string. Everything the engine later quotes comes
+     from these offsets. */
+  var OPCHARS = '+-*/^=()';
+  function tokenize(text) {
+    var toks = [], i = 0;
+    while (i < text.length) {
+      var c = text[i];
+      if (c === ' ' || c === '\t') { i++; continue; }
+      if (isDigit(c)) {
+        var s = i;
+        while (i < text.length && (isDigit(text[i]) || (text[i] === ',' && isDigit(text[i + 1] || '')))) i++;
+        if (text[i] === '.' && isDigit(text[i + 1] || '')) { i++; while (i < text.length && isDigit(text[i])) i++; }
+        toks.push({ type: 'num', text: text.slice(s, i), value: rFromDecimal(text.slice(s, i)), start: s, end: i });
+        continue;
+      }
+      if (isLatin(c)) {
+        var a = i;
+        while (i < text.length && isLatin(text[i])) i++;
+        var word = text.slice(a, i);
+        toks.push({ type: word.length === 1 ? 'var' : 'word', text: word, start: a, end: i });
+        continue;
+      }
+      if (isArabicLetter(c)) {
+        var b = i;
+        while (i < text.length && (isArabicLetter(text[i]) || text[i] === ' ' && isArabicLetter(text[i + 1] || ''))) i++;
+        toks.push({ type: 'word', text: text.slice(b, i).trim(), start: b, end: i });
+        continue;
+      }
+      if (OPCHARS.indexOf(c) >= 0) {
+        toks.push({ type: c === '(' || c === ')' ? (c === '(' ? 'lp' : 'rp') : 'op', text: c, start: i, end: i + 1 });
+        i++;
+        continue;
+      }
+      /* anything else: a character the engine does not understand */
+      toks.push({ type: 'other', text: c, start: i, end: i + 1 });
+      i++;
+    }
+    return toks;
+  }
+
+  /* =================================================================== */
+  /* 5. Parser                                                           */
+  /* =================================================================== */
+  /* Recursive descent over the token list, one function per grammar rule.
+     Precedence, lowest first:  + -   then   * / (and implicit product)   then
+     unary minus, then ^, then a number, a letter, or a bracketed group.
+
+       expression := term (('+' | '-') term)*
+       term       := unary (('*' | '/' | <juxtaposition>) unary)*
+       unary      := '-' unary | power
+       power      := primary ('^' unary)?
+       primary    := number | letter | '(' expression ')'
+
+     Every node keeps [start,end) so a fault found in the tree can be quoted
+     back to the student as the characters they wrote. */
+  function ParseError(message, pos) { this.message = message; this.pos = pos; }
+
+  function parseTokens(toks) {
+    var i = 0;
+
+    function peek() { return toks[i]; }
+    function at(type) { return toks[i] && toks[i].type === type; }
+    function atOp(ch) { return toks[i] && toks[i].type === 'op' && toks[i].text === ch; }
+    function startsPrimary(t) {
+      return !!t && (t.type === 'num' || t.type === 'var' || t.type === 'lp');
+    }
+
+    function expression() {
+      var left = term();
+      while (atOp('+') || atOp('-')) {
+        var op = toks[i].text, start = toks[i].start;
+        i++;
+        var right = term();
+        left = { t: 'op', op: op, l: left, r: right, start: left.start, end: right.end, opStart: start };
+      }
+      return left;
+    }
+
+    function term() {
+      var left = unary();
+      for (;;) {
+        if (atOp('*') || atOp('/')) {
+          var op = toks[i].text, start = toks[i].start;
+          i++;
+          var right = unary();
+          left = { t: 'op', op: op, l: left, r: right, start: left.start, end: right.end, opStart: start };
+          continue;
+        }
+        /* juxtaposition is multiplication: 2(2+2), 3(x-4), 2x, x(x+1) */
+        if (startsPrimary(peek())) {
+          var r2 = unary();
+          left = { t: 'op', op: '*', implicit: true, l: left, r: r2, start: left.start, end: r2.end, opStart: left.end };
+          continue;
+        }
+        return left;
+      }
+    }
+
+    function unary() {
+      if (atOp('-')) {
+        var start = toks[i].start;
+        i++;
+        var a = unary();
+        return { t: 'neg', a: a, start: start, end: a.end };
+      }
+      if (atOp('+')) { i++; return unary(); }
+      return power();
+    }
+
+    function power() {
+      var base = primary();
+      if (atOp('^')) {
+        var start = toks[i].start;
+        i++;
+        var exp = unary();
+        return { t: 'op', op: '^', l: base, r: exp, start: base.start, end: exp.end, opStart: start };
+      }
+      return base;
+    }
+
+    function primary() {
+      var t = peek();
+      if (!t) throw new ParseError('السطر خلص بدري', toks.length ? toks[toks.length - 1].end : 0);
+      if (t.type === 'num') { i++; return { t: 'num', v: t.value, start: t.start, end: t.end }; }
+      if (t.type === 'var') { i++; return { t: 'var', name: t.text, start: t.start, end: t.end }; }
+      if (t.type === 'lp') {
+        var start = t.start;
+        i++;
+        var e = expression();
+        if (!at('rp')) throw new ParseError('قوس مفتوح من غير قفل', start);
+        var end = toks[i].end;
+        i++;
+        return { t: 'group', e: e, start: start, end: end };
+      }
+      throw new ParseError('حرف مش مفهوم في المكان ده: ' + t.text, t.start);
+    }
+
+    var ast = expression();
+    if (i < toks.length) {
+      var extra = toks[i];
+      throw new ParseError('زيادة في السطر: ' + extra.text, extra.start);
+    }
+    return ast;
+  }
+
+  /* =================================================================== */
+  /* 6. One line -> one parsed step                                      */
+  /* =================================================================== */
+  /* A line is one of:
+       equation  a = b                       both sides parsed
+       expr      a bare expression           (a simplification step)
+       value     a single number             (an answer)
+       labelled  <word> = <value>            "المسافة = 2160 كم"
+       prose     words and numbers, no maths to parse (the question)
+       empty
+     `masked` is the line with the unit words blanked, so offsets are the
+     same as the raw line and the parser never sees "كم" as a variable. */
+  function parseLine(raw) {
+    var norm = normalize(raw);
+    var quantities = findQuantities(norm);
+    var masked = norm;
+    for (var q = 0; q < quantities.length; q++) {
+      var qq = quantities[q];
+      masked = masked.slice(0, qq.unitStart) + spaces(qq.unitEnd - qq.unitStart) + masked.slice(qq.unitEnd);
+    }
+    var line = {
+      raw: String(raw), norm: norm, masked: masked, quantities: quantities,
+      kind: 'empty', sides: [], error: null, label: null, unit: null
+    };
+    if (!/\S/.test(masked)) { return line; }
+
+    var toks;
+    try { toks = tokenize(masked); } catch (e) { line.kind = 'prose'; return line; }
+    var eqAt = -1, eqCount = 0;
+    for (var k = 0; k < toks.length; k++) if (toks[k].type === 'op' && toks[k].text === '=') { eqAt = k; eqCount++; }
+
+    var hasWord = toks.some(function (t) { return t.type === 'word' || t.type === 'other'; });
+
+    if (eqCount === 1) {
+      var leftToks = toks.slice(0, eqAt), rightToks = toks.slice(eqAt + 1);
+      var left = null, right = null, lErr = null, rErr = null;
+      try { left = leftToks.length ? parseTokens(leftToks) : null; } catch (e) { lErr = e; }
+      try { right = rightToks.length ? parseTokens(rightToks) : null; } catch (e) { rErr = e; }
+      if (left && right) {
+        line.kind = 'equation'; line.sides = [left, right];
+        if (quantities.length && right.t === 'num') line.unit = quantities[0].unit;
+        return line;
+      }
+      /* one side is a label ("المسافة = 2160 كم", "الجواب: 7") */
+      var labelSide = null, valueSide = null;
+      if (!left && right) { labelSide = leftToks; valueSide = right; }
+      else if (left && !right) { labelSide = rightToks; valueSide = left; }
+      if (valueSide && labelSide && labelSide.every(function (t) { return t.type === 'word' || t.type === 'var' || t.type === 'other' || (t.type === 'op' && t.text === ':'); })) {
+        line.kind = 'labelled';
+        line.label = labelSide.map(function (t) { return t.text; }).join(' ').trim();
+        line.sides = [valueSide];
+        line.unit = quantities.length ? quantities[0].unit : null;
+        return line;
+      }
+      line.kind = 'prose';
+      line.error = (lErr || rErr || {}).message || 'السطر مش معادلة مفهومة';
+      return line;
+    }
+
+    if (eqCount > 1) { line.kind = 'prose'; line.error = 'أكتر من علامة = في سطر واحد'; return line; }
+
+    /* no equals sign: an expression, a value, or prose */
+    if (hasWord && !(toks.length && toks.every(function (t) { return t.type === 'num' || t.type === 'word' || t.type === 'var'; }))) {
+      line.kind = 'prose'; return line;
+    }
+    try {
+      var ast = parseTokens(toks.filter(function (t) { return t.type !== 'word'; }));
+      line.sides = [ast];
+      line.kind = (ast.t === 'num') ? 'value' : 'expr';
+      if (quantities.length && ast.t === 'num') line.unit = quantities[0].unit;
+      return line;
+    } catch (e) {
+      line.kind = 'prose';
+      line.error = e.message;
+      return line;
+    }
+  }
+
+  /* =================================================================== */
+  /* 7. Linear forms                                                     */
+  /* =================================================================== */
+  /* Every expression the app covers is linear in its variables, so a whole
+     side collapses to  coef*x + coef*y + constant.  Two sides of an
+     equation are then compared as vectors, which is how "did this step
+     follow from the last one" becomes an exact test instead of a string
+     comparison. Products of two variable terms (x*x) are outside the
+     covered classes and come back as {ok:false}. */
+  function formZero() { return { coef: {}, c: ZERO, ok: true, deg: 0 }; }
+  function formVar(name) { var f = formZero(); f.coef[name] = ONE; f.deg = 1; return f; }
+  function formConst(r) { return { coef: {}, c: r, ok: true, deg: 0 }; }
+  function formClone(f) {
+    var o = { coef: {}, c: f.c, ok: f.ok, deg: f.deg, why: f.why };
+    for (var k in f.coef) o.coef[k] = f.coef[k];
+    return o;
+  }
+  function formAdd(a, b) {
+    if (!a.ok || !b.ok) return { ok: false, why: (a.why || b.why) };
+    var o = formClone(a);
+    for (var k in b.coef) o.coef[k] = o.coef[k] ? rAdd(o.coef[k], b.coef[k]) : b.coef[k];
+    o.c = rAdd(a.c, b.c);
+    o.deg = a.deg || b.deg;
+    return o;
+  }
+  function formSub(a, b) { return formAdd(a, formScale(b, rNeg(ONE))); }
+  function formScale(f, k) {
+    if (!f.ok) return f;
+    var o = { coef: {}, c: rMul(f.c, k), ok: true, deg: f.deg };
+    for (var v in f.coef) o.coef[v] = rMul(f.coef[v], k);
+    return o;
+  }
+  function formMul(a, b) {
+    if (!a.ok || !b.ok) return { ok: false, why: (a.why || b.why) };
+    if (a.deg + b.deg > 1) return { ok: false, why: 'درجة أعلى من الأولى' };
+    if (a.deg === 0) return formScale(b, a.c);
+    if (b.deg === 0) return formScale(a, b.c);
+    return { ok: false, why: 'متغير × متغير' };
+  }
+  function formIsZero(f) {
+    if (!f.ok) return false;
+    if (!rIsZero(f.c)) return false;
+    for (var k in f.coef) if (!rIsZero(f.coef[k])) return false;
+    return true;
+  }
+  /* f = k * g for some rational k != 0 ? */
+  function formProportional(f, g) {
+    if (!f.ok || !g.ok) return null;
+    var keys = {}, k, n = 0;
+    for (k in f.coef) keys[k] = 1;
+    for (k in g.coef) keys[k] = 1;
+    var ratio = null;
+    for (k in keys) {
+      var a = f.coef[k] || ZERO, b = g.coef[k] || ZERO;
+      if (rIsZero(a) && rIsZero(b)) continue;
+      if (rIsZero(a) || rIsZero(b)) return null;
+      var r = rDiv(a, b);
+      if (!ratio) ratio = r; else if (!rEq(ratio, r)) return null;
+      n++;
+    }
+    var ca = f.c, cb = g.c;
+    if (rIsZero(ca) && rIsZero(cb)) { /* both sides vanish: equivalent */ }
+    else if (rIsZero(ca) || rIsZero(cb)) return null;
+    else {
+      var rc = rDiv(ca, cb);
+      if (!ratio) ratio = rc; else if (!rEq(ratio, rc)) return null;
+      n++;
+    }
+    if (n === 0) return ONE;
+    return ratio;
+  }
+
+  function formOf(ast) {
+    switch (ast.t) {
+      case 'num': return formConst(ast.v);
+      case 'var': return formVar(ast.name);
+      case 'neg': return formScale(formOf(ast.a), rNeg(ONE));
+      case 'group': return formOf(ast.e);
+      case 'op':
+        if (ast.op === '+') return formAdd(formOf(ast.l), formOf(ast.r));
+        if (ast.op === '-') return formSub(formOf(ast.l), formOf(ast.r));
+        if (ast.op === '*') return formMul(formOf(ast.l), formOf(ast.r));
+        if (ast.op === '/') {
+          var den = formOf(ast.r);
+          if (!den.ok) return den;
+          if (den.deg !== 0) return { ok: false, why: 'قسمة على متغير' };
+          if (rIsZero(den.c)) return { ok: false, why: 'قسمة على صفر' };
+          return formScale(formOf(ast.l), rDiv(ONE, den.c));
+        }
+        if (ast.op === '^') {
+          var base = formOf(ast.l), ex = formOf(ast.r);
+          if (!base.ok || !ex.ok) return { ok: false, why: 'أس غير مفهوم' };
+          if (ex.deg !== 0) return { ok: false, why: 'أس فيه متغير' };
+          var e = rNum(ex.c);
+          if (e === 0) return formConst(ONE);
+          if (e === 1) return base;
+          if (base.deg === 0) {
+            var acc = ONE;
+            for (var i = 0; i < Math.abs(e); i++) acc = rMul(acc, base.c);
+            return formConst(e < 0 ? rDiv(ONE, acc) : acc);
+          }
+          return { ok: false, why: 'أس أعلى من الأولى' };
+        }
+        return { ok: false, why: 'عملية مش مدعومة: ' + ast.op };
+      default:
+        return { ok: false, why: 'عقدة مش معروفة' };
+    }
+  }
+
+  /* The exact numeric value of a variable-free side, or null. */
+  function numericValue(ast) {
+    var f = formOf(ast);
+    if (!f.ok || f.deg !== 0) return null;
+    return f.c;
+  }
+  function variablesIn(ast, out) {
+    out = out || {};
+    if (!ast) return out;
+    if (ast.t === 'var') out[ast.name] = 1;
+    else if (ast.t === 'neg' || ast.t === 'group') variablesIn(ast.e || ast.a, out);
+    else if (ast.t === 'op') { variablesIn(ast.l, out); variablesIn(ast.r, out); }
+    return out;
+  }
+
+  /* ---- hypothesis 3: a unit was used without converting --------------- */
+  /* Units are checked by dimension, not by keyword. If a line multiplies a
+     rate "per hour" by a time in minutes, the time unit never cancels, so
+     the result cannot be the length the student claims: one conversion is
+     missing. The span is the quantity that should have been converted. */
+  var DIM_LABEL = { length: 'طول', time: 'زمن', mass: 'كتلة', volume: 'حجم', speed: 'سرعة' };
+
+  function quantityTable(question) {
+    var qs = findQuantities(normalize(question || ''));
+    var table = {};
+    qs.forEach(function (q) {
+      var key = q.value.n + '/' + q.value.d;
+      if (!table[key]) table[key] = [];
+      table[key].push(q);
+    });
+    return table;
+  }
+
+  /* Walk a line's tokens and find "number × number" / "number ÷ number". */
+  function operandPairs(line) {
+    var toks = tokenize(line.masked);
+    var pairs = [], i;
+    for (i = 0; i < toks.length; i++) {
+      if (toks[i].type !== 'num') continue;
+      var j = i + 1;
+      if (!(toks[j] && toks[j].type === 'op' && (toks[j].text === '*' || toks[j].text === '/'))) continue;
+      var k = j + 1;
+      if (!(toks[k] && toks[k].type === 'num')) continue;
+      pairs.push({ a: toks[i], op: toks[j].text, b: toks[k] });
+      i = k;
+    }
+    return pairs;
+  }
+
+  function unitFor(tok, table) {
+    var key = tok.value.n + '/' + tok.value.d;
+    var list = table[key];
+    return list && list.length ? list[0].unit : null;
+  }
+
+  function unitCandidates(question, line, lineIndex) {
+    var out = [];
+    if (!/\S/.test(line.masked)) return out;
+    var table = quantityTable(question);
+    /* units written on the line itself win over the question's table */
+    line.quantities.forEach(function (q) {
+      var key = q.value.n + '/' + q.value.d;
+      if (!table[key]) table[key] = [];
+      table[key].unshift(q);
+    });
+    if (!Object.keys(table).length) return out;
+
+    operandPairs(line).forEach(function (pair) {
+      var ua = unitFor(pair.a, table), ub = unitFor(pair.b, table);
+      if (!ua || !ub) return;
+      var rate = ua.dim === 'speed' ? ua : (ub.dim === 'speed' ? ub : null);
+      var time = ua.dim === 'time' ? ua : (ub.dim === 'time' ? ub : null);
+      if (rate && time && pair.op === '*') {
+        if (rate.denFactor !== time.factor) {
+          var bad = (ua.dim === 'time') ? pair.a : pair.b;
+          out.push({
+            typeId: 'unit',
+            confidence: 0.92,
+            span: [bad.start, bad.end],
+            subtype: 'الزمن بالدقايق اتضرب في سرعة بالساعة',
+            note: 'السرعة محسوبة لكل ' + (rate.denFactor === 3600 ? 'ساعة' : 'ثانية') +
+                  '، والزمن اللي ضربته مكتوب بال' + (time.factor === 60 ? 'دقايق' : (time.factor === 3600 ? 'ساعات' : 'ثواني')) +
+                  '. لازم الزمن يتحول لنفس وحدة الزمن اللي في السرعة قبل الضرب، وإلا الناتج بيطلع بمعامل التحويل.'
+          });
+          return;
+        }
+      }
+      /* two lengths (or two times) multiplied with different factors */
+      if (ua.dim === ub.dim && ua.dim !== 'speed' && (ua.factor !== ub.factor)) {
+        var smaller = ua.factor < ub.factor ? pair.a : pair.b;
+        out.push({
+          typeId: 'unit',
+          confidence: 0.6,
+          span: [smaller.start, smaller.end],
+          subtype: 'وحدتين مختلفتين من نفس النوع اتخلطوا',
+          note: 'الكميتين من نفس النوع بس بوحدتين مختلفتين. لازم واحدة تتحول للتانية قبل أي عملية.'
+        });
+      }
+    });
+    return out;
+  }
+
+  /* ---- hypothesis 4: the student answered a different quantity -------- */
+  /* The question says what it wants ("أوجد 2x", "إيه المسافة"). If the last
+     line answers something else, every step can still be correct and the
+     answer is still wrong, which is exactly what "misread the question"
+     means. */
+  var ASK_VERBS = /(أوجد|اوجد|احسب|احسبي|إيه قيمة|ايه قيمة|ما قيمة|قيمة|كام|كم|find|calculate|what is|how many|solve for)/i;
+  var QUANT_WORDS = [
+    { dim: 'length', re: /(مسافة|مسافه|طول|بعد)/ },
+    { dim: 'time', re: /(زمن|وقت|مدة|مده)/ },
+    { dim: 'speed', re: /(سرعة|سرعه)/ },
+    { dim: 'mass', re: /(كتلة|وزن)/ },
+    { dim: 'volume', re: /(حجم)/ }
+  ];
+
+  function extractTarget(question) {
+    var out = { kind: 'unknown' };
+    if (!question) return out;
+    var norm = normalize(question);
+    var qs = findQuantities(norm);
+    /* blank the units so "72 كم/س" cannot be read as the word "كم" (how many) */
+    var masked = norm;
+    qs.forEach(function (q) {
+      masked = masked.slice(0, q.unitStart) + spaces(q.unitEnd - q.unitStart) + masked.slice(q.unitEnd);
+    });
+
+    var asLine = parseLine(question);
+    if (asLine.kind === 'equation') {
+      var vars = Object.keys(variablesIn(asLine.sides[0])).concat(Object.keys(variablesIn(asLine.sides[1])));
+      var uniq = vars.filter(function (v, i) { return vars.indexOf(v) === i; });
+      if (uniq.length === 1) out = { kind: 'variable', varName: uniq[0], text: uniq[0], line: asLine };
+    } else if (asLine.kind === 'expr' || asLine.kind === 'value') {
+      out = { kind: 'value', ast: asLine.sides[0], text: question };
+    }
+
+    var m = ASK_VERBS.exec(masked);
+    if (m) {
+      var from = m.index + m[0].length;
+      var rest = masked.slice(from);
+      var stop = rest.search(/[.؟!?،\n]/);
+      if (stop >= 0) rest = rest.slice(0, stop);
+      if (/\S/.test(rest)) {
+        var abs = from + rest.search(/\S/);
+        var piece = masked.slice(abs, abs + rest.trim().length);
+        /* stop at the first word: in "2x لو 3x = 12" the thing asked for is
+           2x and the rest is the condition it is asked under */
+        var ptoks = tokenize(piece);
+        for (var pi = 1; pi < ptoks.length; pi++) {
+          if (ptoks[pi].type === 'word' || ptoks[pi].type === 'other') { piece = piece.slice(0, ptoks[pi].start); break; }
+        }
+        try {
+          var toks = tokenize(piece).filter(function (t) { return t.type !== 'word'; });
+          var ast = parseTokens(toks);
+          var vs = Object.keys(variablesIn(ast));
+          out = {
+            kind: vs.length ? 'expression' : 'value',
+            ast: ast, text: piece, offset: abs, verb: m[0]
+          };
+        } catch (e) { /* the thing after the verb is not maths: a word problem */ }
+      }
+    }
+
+    if (out.kind === 'unknown' || out.kind === 'value') {
+      /* a word problem: what quantity is being asked for? */
+      var asked = null;
+      for (var i = 0; i < QUANT_WORDS.length; i++) {
+        if (QUANT_WORDS[i].re.test(masked)) { asked = QUANT_WORDS[i].dim; break; }
+      }
+      if (asked && qs.length) out = { kind: 'quantity', dim: asked, unit: qs[0].unit, text: question };
+    }
+    return out;
+  }
+
+  function misreadCandidates(question, parsed, lines) {
+    var out = [];
+    if (!lines.length) return out;
+    var target = extractTarget(question);
+    if (target.kind === 'unknown') return out;
+
+    /* the last line that is an answer: "x = 7", "= 36", "2160 كم", "7" */
+    var lastIdx = -1, lastLine = null;
+    for (var i = parsed.length - 1; i >= 0; i--) {
+      var k = parsed[i].kind;
+      if (k === 'equation' || k === 'value' || k === 'labelled') { lastIdx = i; lastLine = parsed[i]; break; }
+    }
+    if (!lastLine) return out;
+
+    if (target.kind === 'expression' && target.ast) {
+      var tv = variablesIn(target.ast);
+      var tvars = Object.keys(tvars || tv);
+      var simpleVar = target.ast.t === 'var';
+      if (tvars.length && !simpleVar && lastLine.kind === 'equation') {
+        var lf = formOf(lastLine.sides[0]);
+        if (lf.ok && lf.deg === 1) {
+          var lvars = Object.keys(variablesIn(lastLine.sides[0]));
+          if (lvars.length === 1 && tvars.indexOf(lvars[0]) >= 0) {
+            out.push({
+              typeId: 'misread-question',
+              confidence: 0.72,
+              lineIdx: lastIdx,
+              span: [lastLine.sides[0].start, lastLine.sides[0].end],
+              subtype: 'وقفت عند المتغير بدل الكمية المطلوبة',
+              note: 'السؤال طالب «' + target.text.trim() + '» وانت وقفت عند «' + lines[lastIdx].slice(lastLine.sides[0].start, lastLine.sides[0].end) + '». السؤال مش بيطلب قيمة المتغير لوحده.'
+            });
+          }
+        }
+      }
+      if (target.kind === 'variable' && lastLine.kind === 'equation') {
+        var ansVars = Object.keys(variablesIn(lastLine.sides[0]));
+        if (ansVars.length === 1 && ansVars[0] !== target.varName) {
+          out.push({
+            typeId: 'misread-question',
+            confidence: 0.65,
+            lineIdx: lastIdx,
+            span: [lastLine.sides[0].start, lastLine.sides[0].end],
+            subtype: 'حليت في متغير تاني',
+            note: 'المسألة فيها «' + target.varName + '» وانت خلصت بـ«' + ansVars[0] + '». راجع انت بتجيب قيمة إيه.'
+          });
+        }
+      }
+    }
+
+    if (target.kind === 'quantity' && lastLine.kind === 'labelled' && lastLine.label) {
+      var labelDim = null;
+      for (var q = 0; q < QUANT_WORDS.length; q++) if (QUANT_WORDS[q].re.test(lastLine.label)) { labelDim = QUANT_WORDS[q].dim; break; }
+      if (labelDim && labelDim !== target.dim) {
+        out.push({
+          typeId: 'misread-question',
+          confidence: 0.7,
+          lineIdx: lastIdx,
+          span: [0, lastLine.label.length],
+          subtype: 'جاوبت كمية تانية',
+          note: 'السؤال طالب ' + (DIM_LABEL[target.dim] || target.dim) + ' وانت كتبت ' + (DIM_LABEL[labelDim] || labelDim) + '.'
+        });
+      }
+    }
+    return out;
+  }
+
+
+  /* =================================================================== */
+  /* 8. Comparing two steps                                              */
+  /* =================================================================== */
+  /* "Does line n+1 follow from line n?" is answered exactly, not fuzzily:
+       equation -> equation      the two must have the same solution set,
+                                 i.e. one is a non-zero multiple of the other
+       equation -> number        the number must satisfy the equation
+       expression -> expression  the two values must be equal
+     A `break` means the step does not follow. Section 9 then works out
+     which single change would have made it follow. */
+  function eqForm(line) { return formSub(formOf(line.sides[0]), formOf(line.sides[1])); }
+
+  function relation(prev, cur) {
+    /* equation -> equation */
+    if (prev.kind === 'equation' && cur.kind === 'equation') {
+      var a = eqForm(prev), b = eqForm(cur);
+      if (!a.ok || !b.ok) return { kind: 'unknown', why: a.why || b.why };
+      if (formIsZero(a) && formIsZero(b)) return { kind: 'same' };
+      var k = formProportional(b, a);
+      if (k) return { kind: 'same', factor: k };
+      return { kind: 'break' };
+    }
+    /* equation -> a single value (the answer) */
+    if (prev.kind === 'equation' && (cur.kind === 'value' || cur.kind === 'labelled')) {
+      var eqf = eqForm(prev);
+      if (!eqf.ok) return { kind: 'unknown', why: eqf.why };
+      var vars = Object.keys(variablesIn(prev.sides[0])).concat(Object.keys(variablesIn(prev.sides[1])));
+      var uniq = vars.filter(function (v, i) { return vars.indexOf(v) === i; });
+      var val = numericValue(cur.sides[0]);
+      if (val === null) return { kind: 'unknown', why: 'الإجابة مش رقم' };
+      if (!uniq.length) {
+        /* the line above was arithmetic that came out true ("24 - 3 = 21"),
+           so the value below is just its result written on its own */
+        var lv0 = numericValue(prev.sides[0]), rv0 = numericValue(prev.sides[1]);
+        return (lv0 !== null && rv0 !== null && rEq(lv0, rv0) && rEq(lv0, val)) ? { kind: 'answer-ok' } : { kind: 'answer-wrong' };
+      }
+      if (uniq.length !== 1) return { kind: 'unknown', why: 'المعادلة فيها أكتر من متغير' };
+      var v = uniq[0];
+      if (Object.keys(eqf.coef).some(function (o) { return o !== v; })) return { kind: 'unknown', why: 'أكتر من متغير' };
+      var residual = rAdd(rMul(eqf.coef[v] || ZERO, val), eqf.c);
+      if (rIsZero(residual)) return { kind: 'answer-ok' };
+      return { kind: 'answer-wrong' };
+    }
+    /* expression -> expression */
+    if ((prev.kind === 'expr' || prev.kind === 'value') && (cur.kind === 'expr' || cur.kind === 'value')) {
+      var pv = numericValue(prev.sides[0]), cv = numericValue(cur.sides[0]);
+      if (pv === null || cv === null) return { kind: 'unknown', why: 'فيه متغير في سطر مش معادلة' };
+      return rEq(pv, cv) ? { kind: 'same' } : { kind: 'break' };
+    }
+    /* "8 ÷ 2 × 4" then "8 ÷ 8 = 1": the left side re-expresses the line
+       above and the right side is the value the student got. */
+    if ((prev.kind === 'expr' || prev.kind === 'value') && cur.kind === 'equation') {
+      var lv = numericValue(cur.sides[0]), rv = numericValue(cur.sides[1]);
+      if (lv === null || rv === null) return { kind: 'unknown', why: 'سطر فيه متغير وسط حساب' };
+      if (!rEq(lv, rv)) return { kind: 'break', side: 1 };   /* the arithmetic on its own line is wrong */
+      var pv2 = numericValue(prev.sides[0]);
+      if (pv2 !== null && rEq(pv2, lv)) return { kind: 'same' };
+      return { kind: 'break', side: 0 };
+    }
+    return { kind: 'unknown', why: 'السطرين مش من نفس النوع' };
+  }
+
+  /* =================================================================== */
+  /* 9. Single-fault hypotheses                                          */
+  /* =================================================================== */
+  /* A mistake type is a *shape of change*. So instead of recognising text,
+     the engine asks: is there one small edit to this line that turns it
+     back into a step that follows? Each hypothesis is a different kind of
+     edit, and the one that works names the type:
+
+       sign                 negate exactly one term
+       order-of-operations  apply the operators in a different order
+       unit                 convert one quantity before using it
+       misread-question     answer a different quantity than the one asked
+
+     The edit is searched for in the student's own line, so the span that
+     comes out of it is exactly the text to highlight. */
+
+  /* Recompute a side's form with one node patched. */
+  function formPatched(ast, target, patch) {
+    if (ast === target) return patch(formOf(ast), ast);
+    if (ast.t === 'neg') return formScale(formPatched(ast.a, target, patch), rNeg(ONE));
+    if (ast.t === 'group') return formPatched(ast.e, target, patch);
+    if (ast.t === 'op') {
+      var l = formPatched(ast.l, target, patch), r = formPatched(ast.r, target, patch);
+      if (ast.op === '+') return formAdd(l, r);
+      if (ast.op === '-') return formSub(l, r);
+      if (ast.op === '*') return formMul(l, r);
+      if (ast.op === '/') {
+        if (!r.ok) return r;
+        if (r.deg !== 0 || rIsZero(r.c)) return { ok: false, why: 'قسمة غير صالحة' };
+        return formScale(l, rDiv(ONE, r.c));
+      }
+      return formOf(ast);
+    }
+    return formOf(ast);
+  }
+
+  function eachNode(ast, fn, parent, grand) {
+    if (!ast) return;
+    fn(ast, parent, grand);
+    if (ast.t === 'neg') eachNode(ast.a, fn, ast, parent);
+    else if (ast.t === 'group') eachNode(ast.e, fn, ast, parent);
+    else if (ast.t === 'op') { eachNode(ast.l, fn, ast, parent); eachNode(ast.r, fn, ast, parent); }
+  }
+
+  /* a + b - c  ->  [a, b, -c]  (the additive terms of a side) */
+  function splitTerms(ast) {
+    if (ast.t === 'op' && (ast.op === '+' || ast.op === '-')) {
+      var left = splitTerms(ast.l);
+      var right = splitTerms(ast.r);
+      if (ast.op === '-') right = right.map(function (r) { return { t: 'neg', a: r, start: ast.opStart, end: r.end }; });
+      return left.concat(right);
+    }
+    if (ast.t === 'group') return splitTerms(ast.e);
+    return [ast];
+  }
+
+  /* Every term a correct bracket expansion of the previous line would
+     produce: for each bracket with a constant factor f and each additive
+     term t inside it, f*t. Matching a wrongly signed term against this list
+     is how the engine knows the slip happened while opening a bracket, and
+     whether the factor outside it was negative. */
+  function bracketOrigins(prev) {
+    var out = [];
+    prev.sides.forEach(function (side) {
+      eachNode(side, function (node) {
+        if (node.t !== 'op' || node.op !== '*') return;
+        var group = null, factor = null;
+        if (node.r && node.r.t === 'group') { group = node.r; factor = formOf(node.l); }
+        else if (node.l && node.l.t === 'group') { group = node.l; factor = formOf(node.r); }
+        if (!group || !factor || !factor.ok || factor.deg !== 0) return;
+        splitTerms(group.e).forEach(function (t) {
+          var tf = formOf(t);
+          if (!tf.ok) return;
+          out.push({ expected: formMul(tf, factor), factor: factor.c });
+        });
+      });
+    });
+    return out;
+  }
+
+  /* The characters to quote for a patched node: a term that hangs off a + or
+     a - keeps its sign, so "+ 12" is quoted instead of just "12". */
+  function spanForNode(node, parent) {
+    if (parent && parent.t === 'op' && (parent.op === '+' || parent.op === '-') && parent.r === node) {
+      return [parent.opStart, node.end];
+    }
+    if (parent && parent.t === 'neg') return [parent.start, node.end];
+    return [node.start, node.end];
+  }
+
+  /* Hypothesis 1: exactly one sign flipped. */
+  function signCandidates(prev, cur) {
+    var out = [];
+    var origins = bracketOrigins(prev);
+    cur.sides.forEach(function (side, sideIdx) {
+      var nodes = [];
+      eachNode(side, function (node, parent, grand) {
+        if (node.t === 'group') return;               /* the leaf inside it is the suspect */
+        nodes.push({ node: node, parent: parent, grand: grand });
+      });
+      nodes.forEach(function (n) {
+        var patchedForm = formPatched(side, n.node, function (f) { return formScale(f, rNeg(ONE)); });
+        if (!patchedForm.ok) return;
+        var ok = false;
+        if (prev.kind === 'equation' && cur.kind === 'equation') {
+          var other = cur.sides[1 - sideIdx];
+          var d = (sideIdx === 0) ? formSub(patchedForm, formOf(other)) : formSub(formOf(other), patchedForm);
+          ok = !!formProportional(d, eqForm(prev));
+        } else if (prev.kind === 'expr' || prev.kind === 'value') {
+          var pv = numericValue(prev.sides[0]);
+          var cv = patchedForm.deg === 0 ? patchedForm.c : null;
+          ok = pv !== null && cv !== null && rEq(pv, cv);
+        }
+        if (!ok) return;
+        var nodeForm = formOf(n.node);
+        var origin = null;
+        for (var oi = 0; oi < origins.length; oi++) {
+          var ratio = formProportional(nodeForm, origins[oi].expected);
+          if (ratio && (rEq(ratio, ONE) || rEq(ratio, rNeg(ONE)))) { origin = origins[oi]; break; }
+        }
+        out.push({
+          typeId: 'sign',
+          /* flipping a bare variable is a legal algebraic move; flipping a
+             number is the arithmetic slip a student actually makes, so a
+             number wins when both explain the line */
+          confidence: n.node.t === 'var' ? 0.7 : (origin ? 0.95 : 0.88),
+          span: spanForNode(n.node, n.parent),
+          sideIdx: sideIdx,
+          node: n.node,
+          parent: n.parent,
+          origin: origin,
+          subtype: signSubtype(n.parent, origin),
+          note: signNote(origin)
+        });
+      });
+    });
+    return out;
+  }
+
+  /* Which kind of sign slip is it? Read off where the flipped term came
+     from, not off a list of problems. */
+  function signSubtype(parent, origin) {
+    if (origin) return (origin.factor.n < 0) ? 'فك الأقواس · سالب × سالب' : 'فك الأقواس · ضرب في سالب';
+    if (parent && parent.t === 'neg') return 'إشارة السالب مش متوزعة على القوس';
+    if (parent && parent.t === 'op' && parent.op === '/') return 'قسمة على سالب';
+    if (parent && parent.t === 'op' && (parent.op === '+' || parent.op === '-')) return 'نقل حد بين الطرفين';
+    return 'إشارة الحد اتقلبت';
+  }
+
+  function signNote(origin) {
+    if (origin) {
+      if (origin.factor.n < 0) {
+        return 'الغلط وقع وانت بتفك القوس: العدد اللي بره القوس سالب، وضرب سالب في سالب بيطلع موجب. الإشارة هنا اتقلبت لسالب.';
+      }
+      return 'الغلط وقع وانت بتفك القوس: ضربت العدد اللي بره القوس في الحد اللي جوه، بس إشارة الحد اتقلبت. الضرب في عدد موجب مابيغيرش الإشارة.';
+    }
+    return 'إشارة الحد ده مش ناتجة من السطر اللي قبله. راجع الضرب أو النقل اللي جابه للسطر ده.';
+  }
+
+  /* ---- hypothesis 2: the operators ran in another order --------------- */
+  /* Flatten an expression into [atom, op, atom, op, atom ...], descending
+     through every operator. A bracket or a leading minus stays whole, so
+     the atoms are the pieces a student would say out loud. */
+  function flatChain(ast, out) {
+    out = out || [];
+    if (ast.t === 'group' || ast.t === 'neg' || ast.t === 'num' || ast.t === 'var') { out.push(ast); return out; }
+    if (ast.t === 'op' && ast.op !== '^') {
+      flatChain(ast.l, out);
+      out.push({ op: ast.op, opStart: ast.opStart });
+      flatChain(ast.r, out);
+      return out;
+    }
+    out.push(ast);
+    return out;
+  }
+
+  function foldChain(chain, dir) {
+    var atoms = [], ops = [];
+    chain.forEach(function (p, i) { if (i % 2 === 0) atoms.push(p); else ops.push(p); });
+    var vals = atoms.map(function (a) {
+      var f = formOf(a);
+      return (f.ok && f.deg === 0) ? f.c : null;
+    });
+    if (vals.some(function (v) { return v === null; })) return null;
+    function apply(a, op, b) {
+      if (op === '+') return rAdd(a, b);
+      if (op === '-') return rSub(a, b);
+      if (op === '*') return rMul(a, b);
+      if (op === '/') return rDiv(a, b);
+      return null;
+    }
+    if (dir === 'right') {
+      var acc = vals[vals.length - 1];
+      for (var i = ops.length - 1; i >= 0; i--) acc = apply(vals[i], ops[i].op, acc);
+      return acc;
+    }
+    var acc2 = vals[0];
+    for (var k = 0; k < ops.length; k++) acc2 = apply(acc2, ops[k].op, vals[k + 1]);
+    return acc2;
+  }
+
+  /* Write an expression back out as text with no brackets, so it can be
+     read again the way a student reads it after dropping them. */
+  function flattenText(ast) {
+    if (!ast) return '';
+    if (ast.t === 'num') return String(rNum(ast.v));
+    if (ast.t === 'var') return ast.name;
+    if (ast.t === 'neg') return '-' + flattenText(ast.a);
+    if (ast.t === 'group') return flattenText(ast.e);
+    if (ast.t === 'op') return flattenText(ast.l) + ast.op + flattenText(ast.r);
+    return '';
+  }
+
+  /* "3 x (2 + 4)" written without its brackets is "3*2+4", and that is 10,
+     not 18. Dropping a bracket is a re-read of the text, not a tree edit. */
+  function evalWithoutBrackets(ast) {
+    try {
+      return numericValue(parseTokens(tokenize(flattenText(ast))));
+    } catch (e) { return null; }
+  }
+
+  /* The value of a line read three other ways. 'standard' is the correct
+     one; the other two are the readings that produce a wrong number. */
+  function evalVariant(ast, variant) {
+    if (variant === 'standard') {
+      var f = formOf(ast);
+      return (f.ok && f.deg === 0) ? f.c : null;
+    }
+    if (variant === 'noBrackets') return evalWithoutBrackets(ast);
+    return foldChain(flatChain(ast), variant === 'right' ? 'right' : 'left');
+  }
+
+  var PRECEDENCE_VARIANTS = [
+    { id: 'right', subtype: 'ضرب اتنفذ قبل قسمة من نفس الدرجة' },
+    { id: 'flat', subtype: 'العمليات اتنفذت من الشمال لليمين من غير ترتيب' },
+    { id: 'noBrackets', subtype: 'الأقواس اتلغت' }
+  ];
+
+  function precedenceCandidates(prev, cur) {
+    var out = [];
+    var prevSide = prev.sides[0];
+    var pv = evalVariant(prevSide, 'standard');
+    if (pv === null) return out;
+
+    var targets = [];
+    if (cur.kind === 'expr' || cur.kind === 'value') targets.push({ ast: cur.sides[0], side: 0 });
+    else if (cur.kind === 'equation') {
+      targets.push({ ast: cur.sides[0], side: 0 });
+      targets.push({ ast: cur.sides[1], side: 1 });
+    }
+    targets.forEach(function (t) {
+      var cv = numericValue(t.ast);
+      if (cv === null || rEq(cv, pv)) return;        /* this side already agrees */
+      PRECEDENCE_VARIANTS.forEach(function (v) {
+        var got = evalVariant(prevSide, v.id);
+        if (got === null || rEq(got, pv) || !rEq(got, cv)) return;
+        out.push({
+          typeId: 'order-of-operations',
+          confidence: v.id === 'noBrackets' ? 0.9 : 0.88,
+          span: [t.ast.start, t.ast.end],
+          sideIdx: t.side,
+          variant: v.id,
+          subtype: v.subtype,
+          note: 'الضرب والقسمة (والجمع والطرح) من نفس الدرجة وبتتنفذ من الشمال لليمين، والأقواس بتتحسب الأول. في السطر ده العملية اتنفذت بترتيب تاني، فالناتج مش ناتج السطر اللي قبله.'
+        });
+      });
+    });
+    return out;
+  }
+
+  /* =================================================================== */
+  /* 10. The pipeline                                                    */
+  /* =================================================================== */
+  function blank(s) { return String(s == null ? '' : s); }
+
+  function diagnose(input) {
+    input = input || {};
+    var question = blank(input.problem).trim();
+    var raw = Array.isArray(input.working) ? input.working : blank(input.working).split(/\r?\n/);
+    var lines = raw.map(function (l) { return String(l).trim(); }).filter(function (l) { return l.length > 0; });
+
+    var result = {
+      ok: true, status: 'unknown', typeId: null, typeLabel: null, subtype: '',
+      confidence: 0, line: null, lineText: '', span: '', spanStart: 0, spanEnd: 0,
+      quote: '', note: '', whyNot: [], clarify: null, alternatives: [],
+      checks: [], reason: '', question: question, lines: lines, target: null
+    };
+
+    if (!lines.length) {
+      result.ok = false;
+      result.reason = 'مفيش سطور أتحللها.';
+      return result;
+    }
+
+    var parsed = lines.map(parseLine);
+    var target = extractTarget(question);
+    result.target = target.kind === 'unknown' ? null : { kind: target.kind, text: target.text || '' };
+
+    var questionLine = question ? parseLine(question) : null;
+    var startable = questionLine && (questionLine.kind === 'equation' || questionLine.kind === 'expr' || questionLine.kind === 'value');
+    /* a word problem is readable enough to check units against, even though
+       its maths is in prose */
+    var questionHasQuantities = !!question && findQuantities(normalize(question)).length > 0;
+    var questionReadable = !question || startable || questionHasQuantities;
+
+    /* --- 1. step by step: does each line follow from the one before? --- */
+    var prev = startable ? questionLine : null;
+    var prevLabel = startable ? 'المسألة' : null;
+    var firstBreak = null;
+    var sawUnknown = null;
+    var allGood = true;
+
+    for (var i = 0; i < parsed.length; i++) {
+      var cur = parsed[i];
+      if (cur.kind === 'prose' || cur.kind === 'empty') {
+        result.checks.push({ line: i + 1, from: prevLabel || '-', relation: 'unparsed', detail: cur.error || 'سطر مش رياضي' });
+        if (!sawUnknown) sawUnknown = { line: i + 1, why: 'السطر ده مش مكتوب كمعادلة ولا كعملية حسابية أقدر أقراها' };
+        prev = null; prevLabel = null;
+        allGood = false;
+        continue;
+      }
+      if (!prev) { prev = cur; prevLabel = 'سطر ' + (i + 1); continue; }
+
+      var rel = relation(prev, cur);
+      result.checks.push({ line: i + 1, from: prevLabel, relation: rel.kind, detail: rel.why || '' });
+
+      if (rel.kind === 'break' || rel.kind === 'answer-wrong') {
+        allGood = false;
+        if (!firstBreak) {
+          var cands = signCandidates(prev, cur).concat(precedenceCandidates(prev, cur));
+          cands.forEach(function (c) { c.lineIdx = i; });
+          if (rel.kind === 'answer-wrong') {
+            var ac = answerSignCandidate(prev, cur);
+            if (ac) { ac.lineIdx = i; cands.push(ac); }
+          }
+          firstBreak = { index: i, relation: rel, candidates: cands };
+        }
+      } else if (rel.kind === 'unknown') {
+        if (!sawUnknown) sawUnknown = { line: i + 1, why: rel.why };
+        allGood = false;
+      }
+      prev = cur; prevLabel = 'سطر ' + (i + 1);
+    }
+
+    /* --- 2. independent checks that do not need two lines ------------- */
+    var unitCands = [];
+    parsed.forEach(function (line, idx) {
+      unitCandidates(question, line, idx).forEach(function (c) { c.lineIdx = idx; unitCands.push(c); });
+    });
+    var misCands = misreadCandidates(question, parsed, lines);
+
+    /* --- 3. pick the earliest fault, then the strongest at that line --- */
+    var pool = [];
+    if (firstBreak) pool = pool.concat(firstBreak.candidates);
+    pool = pool.concat(unitCands, misCands);
+
+    var chosen = null;
+    if (pool.length) {
+      pool.sort(function (a, b) {
+        if (a.lineIdx !== b.lineIdx) return a.lineIdx - b.lineIdx;
+        return b.confidence - a.confidence;
+      });
+      chosen = pool[0];
+    }
+
+    if (!chosen) {
+      if (allGood && parsed.length && !questionReadable) {
+        /* the steps hold together, but there is no readable question to hold
+           them against, so "correct" would be a claim the engine cannot make */
+        result.status = 'unknown';
+        result.line = parsed.length;
+        result.lineText = lines[parsed.length - 1];
+        result.reason = 'خطواتك متسقة مع بعضها، بس السؤال مش مكتوب بشكل أقدر أقراه كمعادلة أو عملية، فمش قادر أتأكد إن الإجابة هي اللي مطلوبة.';
+        result.note = result.reason;
+        result.whyNot = whyNotFor(null, { question: question, parsed: parsed, unitCands: unitCands, misCands: misCands });
+        return result;
+      }
+      if (allGood && parsed.length) {
+        result.status = 'correct';
+        result.reason = !question
+          ? 'السطور كلها متساوية مع بعضها خطوة بخطوة، ومفيش غلط في التحويلات. (مفيش سؤال مكتوب، فمش بقدر أقول لو الإجابة هي المطلوبة.)'
+          : (startable
+            ? 'كل سطر بيتبع اللي قبله، والإجابة مطابقة للمطلوب. مفيش غلط من الأربعة المنشورين في السطور دي.'
+            : 'كل سطر بيتبع اللي قبله. السؤال مكتوب بالكلام مش بمعادلة، فاتأكدت من اتساق الخطوات بس، مش من إنها هي الكمية المطلوبة.');
+        result.line = parsed.length;
+        result.lineText = lines[parsed.length - 1];
+        result.note = result.reason;
+        result.confidence = 0.85;
+        result.whyNot = whyNotFor(null, { question: question, parsed: parsed, unitCands: unitCands, misCands: misCands });
+        return result;
+      }
+      result.status = 'unknown';
+      if (firstBreak) {
+        /* the step does not follow, and none of the four single-fault
+           hypotheses explains it: say where and say so */
+        result.line = firstBreak.index + 1;
+        result.lineText = lines[firstBreak.index] || '';
+        result.span = result.lineText;
+        result.spanStart = 0;
+        result.spanEnd = result.lineText.length;
+        result.reason = 'السطر ' + result.line + ' مش ناتج عن السطر اللي قبله، ومش قادر أسمّي الغلط من الأربعة المنشورين: مفيش إشارة واحدة اتقلبت، ومفيش ترتيب تنفيذ بيعطي الناتج ده، ومفيش تحويل وحدة ناقص.';
+      } else {
+        result.reason = sawUnknown
+          ? 'الغلط في سطر ' + sawUnknown.line + '، ومش قادر أحدد نوعه من الأربعة: ' + sawUnknown.why + '.'
+          : 'السطور مش كفاية للحكم.';
+        if (sawUnknown) { result.line = sawUnknown.line; result.lineText = lines[sawUnknown.line - 1] || ''; }
+      }
+      result.note = result.reason;
+      result.whyNot = whyNotFor(null, { question: question, parsed: parsed, unitCands: unitCands, misCands: misCands });
+      return result;
+    }
+
+    /* --- 4. describe the chosen fault --------------------------------- */
+    var lineText = lines[chosen.lineIdx];
+    result.status = 'mistake';
+    result.typeId = chosen.typeId;
+    result.typeLabel = TYPE_LABEL[chosen.typeId] || chosen.typeId;
+    result.subtype = chosen.subtype || '';
+    result.confidence = chosen.confidence;
+    result.line = chosen.lineIdx + 1;
+    result.lineText = lineText;
+    result.span = lineText.slice(chosen.span[0], chosen.span[1]);
+    result.spanStart = chosen.span[0];
+    result.spanEnd = chosen.span[1];
+    result.quote = lineText;
+    result.note = chosen.note || '';
+
+    /* --- 5. alternatives and the one question that separates them ------ */
+    var alts = pool.filter(function (c) { return c !== chosen; });
+    var seenTypes = {};
+    result.alternatives = alts.filter(function (c) {
+      if (seenTypes[c.typeId]) return false;
+      seenTypes[c.typeId] = 1;
+      return c.confidence >= chosen.confidence - 0.2;
+    }).map(function (c) { return { typeId: c.typeId, confidence: c.confidence, subtype: c.subtype }; });
+
+    if (chosen.typeId === 'order-of-operations' && chosen.variant === 'right') {
+      result.alternatives.push({ typeId: 'misread-question', confidence: chosen.confidence - 0.08, subtype: 'قرا العملية كأنها حاجة واحدة' });
+      result.clarify = {
+        question: 'في السطر اللي قبله، انت قريت العملية كأنها حاجة واحدة، ولا نفّذت الضرب الأول قبل القسمة؟',
+        option_1: { text: 'قريتها كأنها حاجة واحدة', type: 'قراءة السؤال غلط' },
+        option_2: { text: 'عملت الضرب الأول', type: 'ترتيب العمليات' },
+        note: 'الاحتمالين بيوصّلوا لنفس الناتج الغلط، وإجابتك هي اللي بتفرّق بينهم.'
+      };
+    } else if (result.alternatives.length) {
+      var second = result.alternatives[0];
+      if (second.confidence >= chosen.confidence - 0.12) {
+        result.clarify = {
+          question: 'في السطر ' + result.line + '، إيه اللي حصل بالظبط؟',
+          option_1: { text: 'إشارة أو حد اتكتب غلط', type: TYPE_LABEL[chosen.typeId] || chosen.typeId },
+          option_2: { text: 'العملية اتنفذت بترتيب تاني', type: TYPE_LABEL[second.typeId] || second.typeId },
+          note: 'الاحتمالين قريبين من بعض، وإجابتك بتفرّق بينهم.'
+        };
+      }
+    }
+
+    result.whyNot = whyNotFor(chosen, { question: question, parsed: parsed, unitCands: unitCands, misCands: misCands });
+    return result;
+  }
+
+  /* The answer is a single number that does not satisfy the equation above
+     it. If its negative does, one sign went missing on the way. */
+  function answerSignCandidate(prev, cur) {
+    var eqf = eqForm(prev);
+    if (!eqf.ok) return null;
+    var vars = Object.keys(eqf.coef);
+    if (vars.length !== 1) return null;
+    var v = vars[0];
+    var val = numericValue(cur.sides[0]);
+    if (val === null) return null;
+    var withVal = rAdd(rMul(eqf.coef[v], val), eqf.c);
+    var withNeg = rAdd(rMul(eqf.coef[v], rNeg(val)), eqf.c);
+    if (!rIsZero(withVal) && rIsZero(withNeg)) {
+      return {
+        typeId: 'sign',
+        confidence: 0.8,
+        span: [cur.sides[0].start, cur.sides[0].end],
+        subtype: 'إشارة الإجابة',
+        note: 'الإجابة اللي كتبتها مش بتحقق المعادلة اللي فوقها، ونفس الرقم بالإشارة التانية بيحققها. الإشارة هي اللي اتقلبت في الآخر.'
+      };
+    }
+    return null;
+  }
+
+  var TYPE_LABEL = {
+    'sign': 'خطأ إشارة',
+    'order-of-operations': 'ترتيب العمليات',
+    'misread-question': 'قراءة السؤال غلط',
+    'unit': 'خطأ وحدة قياس'
+  };
+  var TYPE_ORDER = ['sign', 'order-of-operations', 'misread-question', 'unit'];
+
+  /* Why each of the other three types is not the answer, built from the
+     checks the engine actually ran. A reason is only printed when the
+     engine really tested that hypothesis and it failed. */
+  function whyNotFor(chosen, ctx) {
+    var out = [];
+    var type = chosen ? chosen.typeId : null;
+    var anyUnit = ctx.unitCands.length > 0;
+    var anyMis = ctx.misCands.length > 0;
+    var hasUnits = ctx.parsed.some(function (l) { return l.quantities.length > 0; }) ||
+                   (ctx.question && findQuantities(normalize(ctx.question)).length > 0);
+
+    TYPE_ORDER.forEach(function (id) {
+      if (id === type) return;
+      var reason = '';
+      if (id === 'sign') reason = 'جربت أقلب إشارة كل حد في السطر، ومفيش إشارة واحدة لو اتقلبت السطر كان اتبع اللي قبله.';
+      else if (id === 'order-of-operations') reason = 'جربت ترتيبات التنفيذ الممكنة (من الشمال لليمين، من اليمين، ومن غير أقواس) ومفيش ترتيب طلع نفس الناتج اللي كتبته.';
+      else if (id === 'unit') reason = hasUnits
+        ? 'الوحدات في السطور دي متسقة، ومفيش تحويل ناقص بين وحدة ووحدة.'
+        : 'مفيش وحدات قياس في المسألة ولا في سطورك، فمفيش تحويل يحصل.';
+      else if (id === 'misread-question') reason = 'اللي وقفت عنده هو نفس الكمية اللي السؤال طلبها.';
+      if (reason) out.push({ type_id: id, type: TYPE_LABEL[id], reason: reason });
+    });
+    return out;
+  }
+
+  /* =================================================================== */
+  /* 11. Free text -> question + working                                 */
+  /* =================================================================== */
+  /* The landing box takes the problem and the steps together, the way a
+     student would copy them off paper. If the first line is maths and
+     there is more below it, it is the question; otherwise the whole text
+     is working and the engine compares the lines with each other only. */
+  /* Spaces and sign spelling are ignored when comparing two lines for
+     "is this the same line", because a student retypes the question. */
+  function looseKey(s) { return normalize(s).toLowerCase().replace(/\s+/g, ''); }
+
+  function split(text, knownQuestion) {
+    var lines = String(text == null ? '' : text).split(/\r?\n/)
+      .map(function (l) { return l.trim(); })
+      .filter(function (l) { return l.length > 0; });
+    /* the question is known (the solve screen has it): the student may or may
+       not have typed it again above the steps */
+    if (knownQuestion) {
+      if (lines.length && looseKey(lines[0]) === looseKey(knownQuestion)) lines = lines.slice(1);
+      return { problem: knownQuestion, working: lines };
+    }
+    if (lines.length < 2) return { problem: '', working: lines };
+    var first = parseLine(lines[0]);
+    var isQuestion = first.kind === 'equation' || first.kind === 'expr';
+    if (!isQuestion && first.kind === 'prose') {
+      /* a word problem reads as prose: it is the question when it names a
+         quantity to find, or when it asks for one ("أوجد 2x لو ...") */
+      if (findQuantities(normalize(lines[0])).length >= 2) isQuestion = true;
+      else if (ASK_VERBS.test(normalize(lines[0]))) isQuestion = true;
+    }
+    return isQuestion
+      ? { problem: lines[0], working: lines.slice(1) }
+      : { problem: '', working: lines };
+  }
+
+  /* =================================================================== */
+  /* 12. Turning a diagnosis into the card the screens render            */
+  /* =================================================================== */
+  /* The screens expect one shape: a type, an evidence line with a span,
+     three explanation levels, and the reasons the other types are out.
+     Everything below is generated from the diagnosis itself, so a problem
+     the app has never seen produces the same shape as a stored one. The
+     five samples keep their hand-written explanations when the engine
+     agrees with them, because a person wrote those on purpose. */
+  function levels(simple, medium, full) {
+    return { simple: { text: simple }, medium: { text: medium }, full: { text: full } };
+  }
+
+  function explainFor(dx) {
+    var n = dx.line || 1;
+    var span = dx.span ? '«' + dx.span + '»' : '';
+    var rule = {
+      'sign': 'القاعدة: ضرب موجب في سالب = سالب، وسالب في سالب = موجب. الإشارة بتتقلب مرة واحدة بس لما يكون فيه عدد سالب واحد في الضرب.',
+      'order-of-operations': 'القاعدة: الأقواس الأول، وبعدها الضرب والقسمة (من الشمال لليمين)، وبعدها الجمع والطرح (من الشمال لليمين).',
+      'unit': 'القاعدة: قبل أي عملية، الوحدات لازم تبقى من نفس النوع وب نفس الوحدة. التحويل بيتعمل قبل الضرب مش بعده.',
+      'misread-question': 'القاعدة: آخر سطر لازم يجاوب على نفس السؤال بالظبط: نفس الكمية اللي مطلوبة، مش كمية قريبة منها.'
+    };
+    var next = {
+      'sign': 'علشان متتكررش: بعد ما تفك أي قوس، عدّي على الحدود واحد واحد واسأل نفسك: الضرب ده موجب ولا سالب؟',
+      'order-of-operations': 'علشان متتكررش: علّم على الأقواس الأول قبل أي حساب، وبعدها اشتغل من الشمال لليمين على نفس الدرجة.',
+      'unit': 'علشان متتكررش: اكتب الوحدة جنب كل رقم في السطر قبل ما تحسب، وشوف الوحدات بتتقص مع بعضها ولا لأ.',
+      'misread-question': 'علشان متتكررش: قبل ما تقفل، اقرا آخر جملة في السؤال تاني واسأل: هو ده اللي أنا جبته؟'
+    };
+
+    if (dx.status === 'correct') {
+      return levels(
+        'السطور دي كلها بتتبع بعضها: كل سطر نتيجة صحيحة للي قبله، والإجابة مطابقة للمطلوب. مفيش حاجة من الأربعة المنشورين هنا.',
+        'تمييز بيقارن كل سطر باللي قبله: المعادلة بتفضل بنفس الحل لما تعمل نفس العملية على الطرفين، والقيمة اللي وقفت عندها بتحقق المعادلة. الاتنين عدّوا.',
+        'لو حابب تتأكد بنفسك: عوّض القيمة اللي وقفت عندها في المعادلة الأصلية. لو الطرفين طلعوا متساويين، يبقى السطر ده سليم، وكمّل على السطر اللي بعده.'
+      );
+    }
+    if (dx.status === 'unknown' || !dx.typeId) {
+      var why = dx.reason || 'مفيش تفسير واضح.';
+      return levels(
+        why + ' تمييز مابيخمّنش: لما ميقدرش يسمّي النوع من الأربعة بيقول كده.',
+        why + ' اللي اتعمل: قارنت كل سطر باللي قبله، وجربت أقلب إشارة حد واحد، وجربت ترتيبات التنفيذ المختلفة، وشوفت الوحدات. مفيش حاجة من دول فسّرت اللي حصل.',
+        why + ' يعني إيه؟ يعني الغلط اللي وقعت فيه غالبًا مش من الأربعة اللي تمييز بيعرفهم (إشارة، ترتيب عمليات، قراءة سؤال، وحدة قياس)، أو السطور مش مكتوبة بشكل يخلّي المقارنة ممكنة. راجع السطر ' + n + ' بنفسك، أو اكتب الخطوات كاملة من الأول.'
+      );
+    }
+    var note = dx.note || '';
+    var sub = dx.subtype ? ' (' + dx.subtype + ')' : '';
+    return levels(
+      'الغلط في سطر ' + n + sub + '. ' + note,
+      'الغلط في سطر ' + n + sub + '. ' + note + ' ' + (rule[dx.typeId] || ''),
+      'الغلط في سطر ' + n + sub + ': الحتة اللي فيها المشكلة هي ' + (span || 'السطر كله') + '. ' +
+        note + ' ' + (rule[dx.typeId] || '') + ' ' + (next[dx.typeId] || '')
+    );
+  }
+
+  function cardFrom(dx, base) {
+    base = base || {};
+    var isCorrect = dx.status === 'correct';
+    var unknown = dx.status === 'unknown' || !dx.typeId;
+    var typeLabel = isCorrect ? 'مفيش غلط في الخطوات دي'
+      : (unknown ? 'مش قادر أحدد النوع' : (TYPE_LABEL[dx.typeId] || dx.typeId));
+    var spanStart = dx.spanStart || 0, spanEnd = dx.spanEnd || (dx.lineText || '').length;
+    /* a correct solution has no line to blame: quote the last line it checked
+       but do not mark any row as the faulty one */
+    var blameLine = isCorrect ? -1 : (dx.line || 1);
+    var blameText = isCorrect ? '' : (dx.lineText || '');
+    var lines = (dx.lines || []).map(function (t, i) { return { n: i + 1, text: t, status: 'consequence', error_type_id: null, note: '' }; });
+    if (lines[dx.line - 1]) {
+      lines[dx.line - 1].status = isCorrect ? 'correct' : 'introduced-error';
+      lines[dx.line - 1].error_type_id = dx.typeId || null;
+    }
+    return {
+      id: base.id, custom: !!base.custom,
+      question: dx.question || base.question || '',
+      question_key: base.question_key || '',
+      subject: base.subject || '', grade: base.grade || '', unit: base.unit || '',
+      wrong_working: dx.lines || [],
+      lines: lines,
+      mistake_type: typeLabel,
+      mistake_type_id: unknown && !isCorrect ? 'none' : (isCorrect ? 'none' : dx.typeId),
+      mistake_subtype: dx.subtype || (isCorrect ? 'الخطوات متسقة' : (unknown ? 'مش من الأربعة المنشورين' : '')),
+      evidence: {
+        line: blameLine,
+        line_text: blameText,
+        quote: isCorrect ? (dx.lineText || '') : (dx.quote || dx.lineText || ''),
+        span: dx.span || '',
+        span_start: spanStart,
+        span_end: spanEnd,
+        note: dx.note || dx.reason || ''
+      },
+      explain: explainFor(dx),
+      why_not_other_types: dx.whyNot || [],
+      clarify: dx.clarify || null,
+      retry: base.retry || null,
+      confidence: dx.confidence || 0,
+      diagnosis: dx
+    };
+  }
+
+  /* The screen asks for one object; this decides whether the engine has
+     something to say about this submission or the stored card stands. */
+  function cardFor(problem, st) {
+    if (!problem) return problem;
+    var dx = st && st.diagnosis;
+    if (!dx || !dx.ok) return problem;
+    var card = cardFrom(dx, problem);
+    /* keep a human-written explanation for a stored sample when the engine
+       reached the same conclusion: a person wrote it on purpose */
+    if (!problem.custom && problem.explain && problem.mistake_type_id === dx.typeId) {
+      card.explain = problem.explain;
+    }
+    if (!problem.custom && problem.clarify && dx.typeId === 'order-of-operations' && dx.clarify) {
+      card.clarify = problem.clarify;
+    }
+    return card;
+  }
+
+  /* A problem the app has never seen: give it an id so the existing routing
+     keeps working, and keep it in the browser so a reload does not lose it. */
+  var CUSTOM_KEY = 'tamyiz.dx.custom';
+  var customSeq = 0;
+
+  function loadCustom() {
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(CUSTOM_KEY);
+      if (!raw) return [];
+      var list = JSON.parse(raw);
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  function saveCustom(list) {
+    try { if (global.localStorage) global.localStorage.setItem(CUSTOM_KEY, JSON.stringify(list.slice(-20))); } catch (e) { /* private mode */ }
+  }
+
+  function register(question, working, dx) {
+    var D = TZ && TZ.D;
+    if (!D) return null;
+    customSeq++;
+    var id = 'X' + Date.now().toString(36) + customSeq;
+    var card = cardFrom(dx, { id: id, custom: true, question: question });
+    card.id = id;
+    D.problems.push(card);
+    var list = loadCustom();
+    list.push({ id: id, question: question, working: dx.lines || working });
+    saveCustom(list);
+    return card;
+  }
+
+  function restoreCustom() {
+    var D = TZ && TZ.D;
+    if (!D) return;
+    loadCustom().forEach(function (item) {
+      if (D.problems.some(function (p) { return p.id === item.id; })) return;
+      var dx = diagnose({ problem: item.question, working: item.working });
+      var card = cardFrom(dx, { id: item.id, custom: true, question: item.question });
+      card.id = item.id;
+      D.problems.push(card);
+    });
+  }
+
+  /* =================================================================== */
+  /* 13. Self-test                                                       */
+  /* =================================================================== */
+  /* Cases kept next to the code so the claim "it analyses, it does not
+     match" can be re-checked any time: `node tests/diagnose-selftest.js`.
+     The last five are problems the repo has never contained. */
+  var CASES = [
+    { name: 'P1 sign, bracket times a positive', problem: '3(x − 4) = 2x − 5',
+      working: ['3x + 12 = 2x − 5', '3x − 2x = −5 − 12', 'x = −17'], expect: { typeId: 'sign', line: 1, span: '+ 12' } },
+    { name: 'P2 sign, same shape other numbers', problem: '4(x − 2) = 3x + 1',
+      working: ['4x + 8 = 3x + 1', '4x − 3x = 1 − 8', 'x = −7'], expect: { typeId: 'sign', line: 1, span: '+ 8' } },
+    { name: 'P3 order of operations', problem: '8 ÷ 2 × (2 + 2)',
+      working: ['8 ÷ 2 × 4', '8 ÷ 8 = 1'], expect: { typeId: 'order-of-operations', line: 2, span: '8 ÷ 8' } },
+    { name: 'P4 unit, minutes into a per-hour rate', problem: 'قطار سرعته 72 كم/س. إيه المسافة اللي بيقطعها في 30 دقيقة؟',
+      working: ['72 × 30 = 2160', 'المسافة = 2160 كم'], expect: { typeId: 'unit', line: 1, span: '30' } },
+    { name: 'P5 sign, negative times negative', problem: '−2(3 − x) = 8',
+      working: ['−6 − 2x = 8', '−2x = 14', 'x = −7'], expect: { typeId: 'sign', line: 1, span: '− 2x' } },
+
+    { name: 'sign: 5(x − 3) = 2x + 6', problem: '5(x − 3) = 2x + 6',
+      working: ['5x + 15 = 2x + 6', '3x = −9', 'x = −3'], expect: { typeId: 'sign', line: 1, span: '+ 15' } },
+    { name: 'sign: negative factor, −4(5 − x)', problem: '−4(5 − x) = 8',
+      working: ['−20 − 4x = 8', '−4x = 28', 'x = −7'], expect: { typeId: 'sign', line: 1, span: '− 4x' } },
+    { name: 'sign: only the answer flipped, 6x = 30', problem: '6x = 30',
+      working: ['x = −5'], expect: { typeId: 'sign', line: 1, span: '−5' } },
+    { name: 'order: 2 + 3 × 4 answered as 20', problem: '2 + 3 × 4',
+      working: ['20'], expect: { typeId: 'order-of-operations', line: 1, span: '20' } },
+    { name: 'order: brackets ignored, 3 × (2 + 4)', problem: '3 × (2 + 4)',
+      working: ['3 × 2 + 4 = 10'], expect: { typeId: 'order-of-operations', line: 1 } },
+    { name: 'order: 24 − 6 ÷ 2 done right', problem: '24 − 6 ÷ 2',
+      working: ['24 − 3 = 21', '21'], expect: { status: 'correct' } },
+    { name: 'unit: 36 km/h for 45 minutes', problem: 'عجلة سرعتها 36 كم/س. إيه المسافة اللي بتقطعها في 45 دقيقة؟',
+      working: ['36 × 45 = 1620', 'المسافة = 1620 كم'], expect: { typeId: 'unit', line: 1, span: '45' } },
+    { name: 'misread: asked for 2x, stopped at x', problem: 'أوجد 2x لو 3x = 12',
+      working: ['3x = 12', 'x = 4'], expect: { typeId: 'misread-question', line: 2 } },
+    { name: 'correct: 2x + 3 = 11', problem: '2x + 3 = 11',
+      working: ['2x = 8', 'x = 4'], expect: { status: 'correct' } },
+    { name: 'correct: brackets, 4(x + 2) = 20', problem: '4(x + 2) = 20',
+      working: ['4x + 8 = 20', '4x = 12', 'x = 3'], expect: { status: 'correct' } },
+    { name: 'correct: decimals, 0.5x + 1 = 3', problem: '0.5x + 1 = 3',
+      working: ['0.5x = 2', 'x = 4'], expect: { status: 'correct' } },
+    { name: 'correct: implicit product 2(2 + 2)', problem: '2(2 + 2)',
+      working: ['2 × 4', '8'], expect: { status: 'correct' } },
+    { name: 'honest: a slip that is none of the four', problem: '2x + 5 = 13',
+      working: ['2x = 8', 'x = 5'], expect: { status: 'unknown' } },
+    { name: 'honest: a line it cannot read', problem: '2x + 3 = 9',
+      working: ['أنا مش عارف أعمل إيه', 'x = 3'], expect: { status: 'unknown' } }
+  ];
+
+  function selfTest() {
+    var rows = CASES.map(function (c) {
+      var dx = diagnose({ problem: c.problem, working: c.working });
+      var got = { status: dx.status, typeId: dx.typeId, line: dx.line, span: dx.span };
+      var pass = true, why = [];
+      if (c.expect.status && got.status !== c.expect.status) { pass = false; why.push('status ' + got.status); }
+      if (c.expect.typeId && got.typeId !== c.expect.typeId) { pass = false; why.push('type ' + got.typeId); }
+      if (c.expect.line && got.line !== c.expect.line) { pass = false; why.push('line ' + got.line); }
+      if (c.expect.span && got.span !== c.expect.span) { pass = false; why.push('span «' + got.span + '»'); }
+      return { name: c.name, expect: c.expect, got: got, pass: pass, why: why.join(', ') };
+    });
+    return { total: rows.length, passed: rows.filter(function (r) { return r.pass; }).length, rows: rows };
+  }
+
+  /* =================================================================== */
+  /* 14. Export                                                          */
+  /* =================================================================== */
+  var api = {
+    version: '1.0.0',
+    diagnose: diagnose,
+    split: split,
+    register: register,
+    cardFor: cardFor,
+    cardFrom: cardFrom,
+    explainFor: explainFor,
+    selfTest: selfTest,
+    cases: CASES,
+    parseLine: parseLine,
+    parseTokens: parseTokens,
+    normalize: normalize,
+    formOf: formOf,
+    relation: relation,
+    evalVariant: evalVariant,
+    extractTarget: extractTarget,
+    findQuantities: findQuantities,
+    TYPE_LABEL: TYPE_LABEL
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (TZ) {
+    TZ.Diagnose = api;
+    /* the "no mistake" and "cannot tell" cards need a taxonomy entry so the
+       rest of the app can look up a definition for them */
+    if (TZ.D && TZ.D.taxonomy && !TZ.D.taxonomy.some(function (t) { return t.id === 'none'; })) {
+      TZ.D.taxonomy.push({
+        id: 'none',
+        label: 'مفيش غلط محدد',
+        definition: 'مفيش حاجة من الأربعة المنشورين في السطور دي: يا إما الحل سليم، يا إما الغلط من نوع تاني تمييز مابيدّعيش إنه بيعرفه.'
+      });
+    }
+    if (global.document && global.document.readyState === 'loading') {
+      global.document.addEventListener('DOMContentLoaded', restoreCustom);
+    } else {
+      restoreCustom();
+    }
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
