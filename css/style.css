@@ -390,8 +390,8 @@ body.ask-open #explain-screen{padding-bottom:380px}
 /* file */
 .read-line{max-width:60ch;color:var(--muted);margin-bottom:24px}
 .read-line b{color:var(--ink)}
-.cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1px;border:1px solid var(--hair);border-bottom:2px solid var(--edge);background:var(--hair);border-radius:var(--r-card);overflow:hidden}
-.cell{padding:20px;background:var(--surface);display:flex;flex-direction:column;gap:8px;min-width:0}
+.cells{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));border:1px solid var(--hair);border-bottom:2px solid var(--edge);background:var(--surface);border-radius:var(--r-card);overflow:hidden}
+.cell{padding:20px;box-shadow:-1px 0 0 var(--hair),0 1px 0 var(--hair);display:flex;flex-direction:column;gap:8px;min-width:0}
 .cell-h{display:flex;align-items:center;gap:10px}
 .cell .tg{font-family:var(--sans);font-weight:700;width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--ink);border-radius:var(--r-input);flex:0 0 auto}
 .cell-l{font-weight:700;font-size:var(--t-micro);line-height:1.4}
@@ -466,11 +466,12 @@ body.ask-open #explain-screen{padding-bottom:380px}
 .ex-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:16px;align-items:center;min-height:56px;border-bottom:1px solid var(--hair)}
 .ex-row:hover{background:var(--wash)}
 .ex-q{font-family:var(--sans);text-align:right}
-.ex-v{font-weight:700;font-size:var(--t-micro);padding:4px 12px;border:1px solid var(--ink);border-radius:999px}
+.ex-v{justify-self:start;font-weight:700;font-size:var(--t-micro);padding:4px 12px;border:1px solid var(--ink);border-radius:999px}
 @media (max-width:620px){.cf{grid-template-columns:1fr;gap:4px}.hint-box{align-items:flex-start}.hint-t{text-align:start;max-width:none}.pr{grid-template-columns:24px minmax(0,1fr)}.pr .btn{grid-column:1 / -1}.ex-row{grid-template-columns:24px minmax(0,1fr)}.ex-v{grid-column:2}}
 
 /* ---------- 12. responsive ---------- */
 @media (max-width:900px){
+  .cells{grid-template-columns:repeat(2,minmax(0,1fr))}
   :root{--rail:104px;--t-display:48px;--gut:20px}
   .how{grid-template-columns:1fr}
   .how > div{border-inline-start:0;border-top:1px solid var(--hair)}
@@ -535,6 +536,7 @@ body.ask-open #explain-screen{padding-bottom:380px}
   .sn{width:32px;height:32px;font-size:var(--t-micro)}
   .sheet-doc{padding:20px}
   .rc{flex-direction:column;gap:0}
+  .ex-row{padding:10px 0;row-gap:6px}
   .cta-row .btn{flex:1 1 100%}
   .askbar{padding:0 12px 12px}
 }
