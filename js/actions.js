@@ -163,6 +163,14 @@
         }
         break;
 
+      case 'edit-again': {
+        var rec3 = TZ.getRecord(TZ.S.view.id);
+        if (!rec3) break;
+        TZ.S.pendingText = [rec3.q].concat(rec3.w).filter(Boolean).join('\n');
+        TZ.go('#/');
+        break;
+      }
+
       case 'download': download(); break;
       case 'print': window.print(); break;
     }
@@ -177,6 +185,10 @@
       if (err && !err.hidden) showErr('');
     }
   });
+
+  document.addEventListener('scroll', function (e) {
+    if (e.target && e.target.id === 'work') TZ.paintGutter();
+  }, true);
 
   document.addEventListener('keydown', function (e) {
     if (e.target && e.target.id === 'work' && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
