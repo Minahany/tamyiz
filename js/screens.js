@@ -90,6 +90,24 @@
 
   /* ---------- 1. entry ---------- */
 
+  /* the numbers down the side of the box: it reads as a page of working
+     rather than as a form field */
+  function gutterHTML(n) {
+    var out = '';
+    for (var i = 1; i <= n; i++) out += '<span>' + i + '</span>';
+    return out;
+  }
+
+  function paintGutter() {
+    var ta = document.getElementById('work');
+    var g = document.getElementById('gutter');
+    if (!ta || !g) return;
+    var n = Math.max(6, TZ.linesOf(ta.value).length + 1);
+    if (g.childElementCount !== n) g.innerHTML = gutterHTML(n);
+    /* scroll the numbers with the text when the box scrolls */
+    g.style.transform = 'translateY(' + (-ta.scrollTop) + 'px)';
+  }
+
   function entry() {
     var chips = D.examples.map(function (x) {
       return '<button type="button" class="chip" data-act="example" data-ex="' + x.id + '">' +
@@ -121,8 +139,11 @@
           '<div class="ask">' +
             '<div class="field">' +
               '<label class="sr-only" for="work">المسألة وخطواتك</label>' +
-              '<textarea id="work" dir="auto" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
-                'placeholder="اكتب المسألة في أول سطر، وبعدها كل خطوة في سطر.&#10;&#10;3(x − 4) = 2x − 5&#10;3x + 12 = 2x − 5"></textarea>' +
+              '<div class="editor">' +
+                '<div class="gutter" id="gutter" aria-hidden="true">' + gutterHTML(6) + '</div>' +
+                '<textarea id="work" dir="auto" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
+                  'placeholder="اكتب المسألة في أول سطر، وبعدها كل خطوة في سطر.&#10;&#10;3(x − 4) = 2x − 5&#10;3x + 12 = 2x − 5"></textarea>' +
+              '</div>' +
             '</div>' +
             '<div class="field-note"><span>أول سطر: المسألة · اللي بعده: خطواتك</span><span id="ln-count" class="num">0 سطر</span></div>' +
             '<div id="work-err" class="err" hidden></div>' +
@@ -260,6 +281,7 @@
           '<button type="button" class="btn btn-primary" data-act="go" data-to="#/explain/' + esc(rec.id) + '">' +
             '<span>' + (isMistake ? 'اشرحلي التصحيح' : (isCorrect ? 'إزاي أتأكد بنفسي؟' : 'شوف التفاصيل')) + '</span>' + ICON_ARROW +
           '</button>' +
+          '<button type="button" class="btn btn-ghost" data-act="edit-again">عدّل سطورك</button>' +
           '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/">مسألة تانية</button>' +
         '</div>' +
       '</div></div>';
@@ -436,10 +458,11 @@
         focusNav +
         a11y +
         '<div class="cta-row">' +
-          '<button type="button" class="btn btn-primary" data-act="go" data-to="#/">' +
-            '<span>مسألة تانية</span>' + ICON_ARROW +
+          '<button type="button" class="btn btn-primary" data-act="edit-again">' +
+            '<span>عدّل سطورك واعمل تاني</span>' + ICON_ARROW +
           '</button>' +
-          '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/file">ملفي</button>' +
+          '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/">مسألة تانية</button>' +
+          '<button type="button" class="btn btn-quiet" data-act="go" data-to="#/file">ملفي</button>' +
         '</div>' +
       '</div></div>';
   }
@@ -619,8 +642,14 @@
     TZ.syncToggles();
     if (r.screen === 'entry') {
       var ta = document.getElementById('work');
-      if (ta && S.pendingText) { ta.value = S.pendingText; S.pendingText = null; }
+      if (ta && TZ.S.pendingText) {
+        ta.value = TZ.S.pendingText;
+        TZ.S.pendingText = null;
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      }
       updateCount();
+      paintGutter();
     }
     if (r.screen === 'explain') {
       focusIdx = 0;
@@ -634,6 +663,7 @@
     if (!ta || !el) return;
     var n = TZ.linesOf(ta.value).length;
     el.textContent = n + ' ' + (n === 1 ? 'سطر' : 'أسطر');
+    paintGutter();
   }
 
   function paintFocus() {
@@ -652,6 +682,7 @@
   TZ.screens.file = fileScreen;
   TZ.afterRender = afterRender;
   TZ.updateCount = updateCount;
+  TZ.paintGutter = paintGutter;
   TZ.paintFocus = paintFocus;
   TZ.focusStep = function (d) { focusIdx += d; paintFocus(); };
   TZ.exportHTML = exportHTML;
