@@ -15,6 +15,9 @@
   var ICON_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
   var LOGO = '<svg viewBox="0 0 500 430" aria-hidden="true"><path d="M0 0 L55 0 L102 70 L150 0 L500 0 L500 110 L0 110 Z" fill="var(--terra)"/><rect x="180" y="0" width="120" height="430" fill="var(--ink)"/></svg>';
 
+  /* the published types, in the order data.js lists them */
+  function typeIds() { return D.taxonomy.filter(function (t) { return t.id !== 'none'; }).map(function (t) { return t.id; }); }
+
   function labelOf(id) {
     if (id === 'ok') return 'مفيش غلط';
     if (id === 'none' || !id) return 'مش محدد';
@@ -320,7 +323,7 @@
           '<span>' + (isMistake ? 'اشرحلي التصحيح' : (isCorrect ? 'إزاي أتأكد بنفسي؟' : 'شوف التفاصيل')) + '</span>' + ICON_ARROW +
         '</button>' +
         '<button type="button" class="btn btn-ghost" data-act="edit-again">عدّل سطورك</button>' +
-        (isMistake && t && PRACTICE[t.id] ? '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/practice/' + esc(t.id) + '">تمارين على النوع ده</button>' : '') +
+        (isMistake && t && t.practice ? '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/practice/' + esc(t.id) + '">تمارين على النوع ده</button>' : '') +
         '<button type="button" class="btn btn-quiet" data-act="go" data-to="#/">مسألة تانية</button>' +
       '</div>';
 
@@ -489,7 +492,7 @@
   }
 
   function orderOf(T) {
-    var order = ['sign', 'order-of-operations', 'misread-question', 'unit', 'none', 'ok'];
+    var order = typeIds().concat(['none', 'ok']);
     Object.keys(T.counts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     return order;
   }
@@ -610,21 +613,22 @@
 
   /* practice: three short problems for one type, built from local templates, no model call */
   function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
-  var PRACTICE = {
-    'sign': function () { var a = rnd(2, 6), b = rnd(2, 7), c = rnd(1, 4), d = rnd(1, 9); var e = rnd(2, 5), f = rnd(1, 6), g = rnd(8, 30); var h = rnd(5, 20), k = rnd(1, 6), m = rnd(1, 9);
-      return [a + '(x − ' + b + ') = ' + c + 'x + ' + d, '−' + e + '(x + ' + f + ') = ' + g, h + ' − (x − ' + k + ') = ' + m]; },
-    'order-of-operations': function () { var a = rnd(2, 9), b = rnd(2, 9), c = rnd(2, 9), d = rnd(2, 9);
-      return [a + ' + ' + b + ' × ' + c + ' − ' + d, '(' + a + ' + ' + b + ') × ' + c + ' ÷ ' + (c % 2 ? 1 : 2), a + ' × ' + b + ' + ' + c + ' × ' + d]; },
-    'misread-question': function () { var m = rnd(2, 5), k = rnd(2, 6), x = rnd(2, 9), a = rnd(1, 9), y = rnd(2, 9);
-      return ['أوجد ' + k + 'x لو ' + m + 'x = ' + (m * x), 'أوجد x + ' + a + ' لو ' + m + 'x = ' + (m * y), 'أوجد ' + k + 'x لو ' + m + 'x + ' + a + ' = ' + (m * x + a)]; },
-    'unit': function () { var d = rnd(2, 9) * 10, t = rnd(2, 6) * 10, a = rnd(2, 9), b = rnd(10, 90), h = rnd(1, 4), mi = rnd(5, 55);
-      return ['قطار بيقطع ' + d + ' كم في ' + t + ' دقيقة. السرعة بالكم في الساعة؟', a + ' متر + ' + b + ' سم = كام سم؟', h + ' ساعة و ' + mi + ' دقيقة = كام دقيقة؟']; }
-  };
+  /* a type's templates live in data.js (taxonomy[].practice): vars give each value a [min, max],
+     {name} is replaced by it and {=expr} by a computed value */
+  function buildPractice(spec) {
+    var v = {}, names = [];
+    Object.keys(spec.vars || {}).forEach(function (k) { v[k] = rnd(spec.vars[k][0], spec.vars[k][1]); names.push(k); });
+    var vals = names.map(function (n) { return v[n]; });
+    return (spec.items || []).map(function (it) {
+      return it.replace(/\{=([^}]+)\}/g, function (m, e) { return String(Function.apply(null, names.concat('return ' + e)).apply(null, vals)); })
+               .replace(/\{(\w+)\}/g, function (m, n) { return v[n]; });
+    });
+  }
 
   function practice(typeId) {
-    var t = TZ.typeDef(typeId), gen = PRACTICE[typeId];
-    if (!t || !gen) return entry();
-    var items = gen().map(function (p, i) {
+    var t = TZ.typeDef(typeId);
+    if (!t || !t.practice) return entry();
+    var items = buildPractice(t.practice).map(function (p, i) {
       return '<li class="pr"><span class="micro num">0' + (i + 1) + '</span>' +
         '<span class="pr-t math" dir="' + (TZ.hasAr(p) ? 'rtl' : 'ltr') + '">' + esc(p) + '</span>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-act="practice-go" data-p="' + esc(p) + '"><span>جرّب</span></button></li>';
@@ -657,7 +661,7 @@
   /* the downloaded file: the same document, standalone and printable */
   function exportHTML() {
     var T = tallyOf(S.records);
-    var order = ['sign', 'order-of-operations', 'misread-question', 'unit', 'none', 'ok'];
+    var order = typeIds().concat(['none', 'ok']);
     Object.keys(T.counts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     var rows = order.filter(function (k) { return T.counts[k]; }).map(function (k) {
       var pct = Math.round((T.counts[k] / T.total) * 100);
