@@ -18,6 +18,7 @@ window.TAMYIZ_DATA = {
   taxonomy: [
     {
       id: 'sign',
+      plain: 'الإشارة في السطر ده غلط: موجب مكان سالب، أو العكس.',
       glyph: '±',
       label: 'خطأ إشارة',
       short: 'إشارة اتقلبت',
@@ -27,6 +28,7 @@ window.TAMYIZ_DATA = {
     },
     {
       id: 'order-of-operations',
+      plain: 'عملية اتنفذت قبل العملية اللي أولى منها.',
       glyph: '×',
       label: 'ترتيب العمليات',
       short: 'عملية سبقت عملية',
@@ -36,6 +38,7 @@ window.TAMYIZ_DATA = {
     },
     {
       id: 'misread-question',
+      plain: 'إجابتك مش هي الكمية اللي السؤال طالبها.',
       glyph: '؟',
       label: 'قراءة السؤال غلط',
       short: 'جاوبت حاجة تانية',
@@ -45,6 +48,7 @@ window.TAMYIZ_DATA = {
     },
     {
       id: 'unit',
+      plain: 'رقم بوحدة اتحسب مع رقم بوحدة تانية من غير تحويل.',
       glyph: '⇄',
       label: 'خطأ وحدة قياس',
       short: 'وحدتين مختلفتين',
