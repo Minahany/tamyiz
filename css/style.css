@@ -541,3 +541,15 @@ body.ask-open #explain-screen{padding-bottom:380px}
   .askbar{padding:0 12px 12px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
+
+/* ---------- English: LTR ---------- */
+.lang-btn{font-family:var(--sans);font-weight:700;font-size:var(--t-micro);letter-spacing:.02em;min-width:34px}
+html[lang="en"] body{font-family:var(--sans)}
+html[lang="en"] .brand-txt,html[lang="en"] h1,html[lang="en"] h2,html[lang="en"] h3,
+html[lang="en"] .x-title,html[lang="en"] .foot-word span,html[lang="en"] .foot-h,
+html[lang="en"] .hero-p,html[lang="en"] .lede{font-family:var(--sans)}
+html[dir="ltr"] .rail .rot{writing-mode:vertical-rl;transform:none}
+html[dir="ltr"] .cell{box-shadow:1px 0 0 var(--hair),0 1px 0 var(--hair)}
+html[dir="ltr"] .field textarea,html[dir="ltr"] .fix-in,html[dir="ltr"] .exam-in,
+html[dir="ltr"] .pt,html[dir="ltr"] .pr-t,html[dir="ltr"] .ex-q,html[dir="ltr"] .cf .ct{text-align:left}
+html[dir="ltr"] .hint-box{align-items:flex-start}
