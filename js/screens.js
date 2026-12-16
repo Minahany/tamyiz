@@ -81,6 +81,33 @@
     '</section>';
   }
 
+  /* the line the diagnosis is about, big, on its own — the evidence first */
+  function spotHTML(dx) {
+    var lines = dx.lines || [];
+    var n = (dx.status === 'mistake' && dx.line) ? dx.line : ((dx.status === 'unknown' && dx.line) ? dx.line : 0);
+    if (!n || !lines[n - 1]) return workingHTML(dx);
+    var text = lines[n - 1];
+    var body = dx.status === 'mistake' ? markedLine(text, dx.spanStart, dx.spanEnd) : TZ.lineHTML(text);
+    var rest = '';
+    if (dx.question) {
+      rest += '<div class="sr"><span class="sr-n">—</span>' +
+        '<span class="sr-c" dir="' + (TZ.hasAr(dx.question) ? 'rtl' : 'ltr') + '">' + TZ.lineHTML(dx.question) + '</span></div>';
+    }
+    lines.forEach(function (t, i) {
+      if (i + 1 === n) return;
+      rest += '<div class="sr"><span class="sr-n">' + (i + 1) + '</span>' +
+        '<span class="sr-c" dir="' + (TZ.hasAr(t) ? 'rtl' : 'ltr') + '">' + TZ.lineHTML(t) + '</span></div>';
+    });
+    return '<section class="spot' + (dx.status === 'mistake' ? ' is-fault' : '') + '">' +
+      '<div class="spot-h">' +
+        '<span>' + (dx.status === 'mistake' ? 'السطر اللي فيه الغلط' : 'السطر اللي وقفت عنده') + '</span>' +
+        '<span class="spot-n">' + n + ' من ' + lines.length + '</span>' +
+      '</div>' +
+      '<div class="spot-line" dir="' + (TZ.hasAr(text) ? 'rtl' : 'ltr') + '">' + body + '</div>' +
+      (rest ? '<div class="spot-rest">' + rest + '</div>' : '') +
+    '</section>';
+  }
+
   function typeIdOfLabel(label) {
     for (var i = 0; i < D.taxonomy.length; i++) {
       if (D.taxonomy[i].label === label || D.taxonomy[i].id === label) return D.taxonomy[i].id;
@@ -277,10 +304,10 @@
             '</div>' +
           '</div>' +
           (plain ? '<p class="verdict-plain">' + TZ.rich(plain) + '</p>' : '') +
-          (note ? '<p class="verdict-note">' + TZ.rich(note) + '</p>' : '') +
         '</div>' +
 
-        workingHTML(dx) +
+        spotHTML(dx) +
+        (note ? '<p class="verdict-note">' + TZ.rich(note) + '</p>' : '') +
         clarifyHTML(dx, rec) +
         whyHTML(dx, tid) +
 
@@ -512,13 +539,9 @@
     var order = ['sign', 'order-of-operations', 'misread-question', 'unit', 'none', 'ok'];
     Object.keys(T.counts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
 
-    var rows = order.filter(function (k) { return T.counts[k]; }).map(function (k) {
-      var n = T.counts[k], pct = Math.round((n / T.total) * 100);
-      return '<div class="tally-row">' +
-        '<span class="tn">' + esc(labelOf(k)) + '</span>' +
-        '<span class="bar"><i style="width:' + pct + '%"></i></span>' +
-        '<span class="tv num">' + n + '</span>' +
-      '</div>';
+    var readRows = order.filter(function (k) { return T.counts[k]; }).map(function (k) {
+      return '<li><span class="rl">' + esc(labelOf(k)) + '</span>' +
+        '<span class="rn num">' + T.counts[k] + '</span></li>';
     }).join('');
 
     var topId = order.filter(function (k) { return T.counts[k] && k !== 'ok' && k !== 'none'; })
@@ -546,13 +569,15 @@
           '</div>' +
         '</div>' +
 
-        '<div class="sum">' +
-          '<div class="sum-top">' +
-            '<span class="big">' + T.total + ' ' + TZ.plural(T.total) + '</span>' +
-            (topId ? '<span class="sub">أكتر نوع عندك: ' + esc(labelOf(topId)) + ' (' + T.counts[topId] + ')</span>' : '') +
-          '</div>' +
-          '<div class="tally">' + rows + '</div>' +
-        '</div>' +
+        '<section class="read">' +
+          '<p class="read-line">' +
+            'شخّصت <b>' + T.total + '</b> ' + TZ.plural(T.total) + ' على الجهاز ده. ' +
+            (topId
+              ? 'الغلط اللي بيتكرر عندك <b>' + esc(labelOf(topId)) + '</b>، ' + T.counts[topId] + ' من ' + T.total + '.'
+              : 'كلها ماشية صح لحد دلوقتي.') +
+          '</p>' +
+          '<ul class="read-list">' + readRows + '</ul>' +
+        '</section>' +
 
         '<div class="rec-list">' + list + '</div>' +
 
