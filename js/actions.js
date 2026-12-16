@@ -54,7 +54,7 @@
     setTimeout(function () {
       var dx = window.TZ.Diagnose.diagnose({ problem: question, working: working });
       var rec = TZ.addRecord(question, working);
-      rec.typeId = (dx && dx.typeId) || 'none';
+      rec.typeId = (dx && dx.typeId) ? dx.typeId : (dx && dx.status === 'correct' ? 'ok' : 'none');
       TZ.save();
       TZ.go('#/diagnosis/' + rec.id);
     }, 360);
