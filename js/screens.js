@@ -97,13 +97,13 @@
       '</button>';
     }).join('');
 
-    var steps = [
-      ['اكتب سطورك', 'سطر ورا سطر، زي الورقة. مش لازم توصل لإجابة نهائية.'],
-      ['يسمّي النوع', 'واحد من أربع أنواع منشورة، ومعاه السطر اللي اتبنى عليه الحكم.'],
-      ['يشرح التصحيح', 'على مستوى قرايتك، وبيسيبك تكمل بنفسك — عمره ما بيديك الإجابة.']
-    ].map(function (s, i) {
-      return '<div class="step"><div class="n">0' + (i + 1) + '</div><h3>' + s[0] + '</h3><p>' + s[1] + '</p></div>';
-    }).join('');
+    var how = '<div class="howline">' +
+      '<span class="hstep"><b>1</b> اكتب سطورك</span>' +
+      '<span class="hsep" aria-hidden="true">←</span>' +
+      '<span class="hstep"><b>2</b> يسمّي النوع</span>' +
+      '<span class="hsep" aria-hidden="true">←</span>' +
+      '<span class="hstep"><b>3</b> يشرح التصحيح</span>' +
+    '</div>';
 
     var types = D.taxonomy.filter(function (t) { return t.id !== 'none'; }).map(function (t) {
       return '<div class="type-card card">' +
@@ -142,7 +142,7 @@
         previewCard() +
       '</section>' +
 
-      '<section class="steps">' + steps + '</section>' +
+      how +
 
       '<section class="types">' +
         '<h2>أنواع الأخطاء الأربعة</h2>' +
@@ -229,6 +229,14 @@
       ? (tid === dx.typeId ? dx.note : (t ? t.definition : ''))
       : dx.reason;
 
+    /* one short sentence a young student reads in one go; the engine's own
+       sentence stays underneath as the detail */
+    var plain = isMistake
+      ? (t && t.plain ? t.plain : '')
+      : (isCorrect
+        ? 'كل سطر بيتبع اللي قبله، والإجابة مطابقة للمطلوب.'
+        : 'السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم.');
+
     var out = subbar('التشخيص', '#/') +
       '<div class="wrap narrow">' +
       '<div class="screen">' +
@@ -238,9 +246,9 @@
             '<div>' +
               '<div class="eyebrow">' + esc(eyebrow) + '</div>' +
               '<h1 class="verdict-type">' + esc(title) + '</h1>' +
-              (sub ? '<div class="verdict-sub">' + esc(sub) + '</div>' : '') +
             '</div>' +
           '</div>' +
+          (plain ? '<p class="verdict-plain">' + TZ.rich(plain) + '</p>' : '') +
           (note ? '<p class="verdict-note">' + TZ.rich(note) + '</p>' : '') +
         '</div>' +
 
