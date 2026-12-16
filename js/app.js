@@ -75,6 +75,7 @@
       var lead = buf.match(/^\s*/)[0];
       var trail = buf.match(/\s*$/)[0];
       var core = buf.slice(lead.length, buf.length - trail.length);
+      if (!core) { out += esc(buf); buf = ''; return; }   /* a run of spaces only */
       out += esc(lead);
       out += (core && /[0-9A-Za-z=+\-−×÷()\[\].,*\/؟]/.test(core))
         ? '<bdi class="math" dir="ltr">' + esc(core) + '</bdi>'
