@@ -166,7 +166,7 @@ h1,h2,h3{line-height:1.25;font-weight:600;letter-spacing:-.01em}
 }
 .gutter span{display:block}
 .field textarea{
-  display:block;flex:1 1 auto;width:100%;min-height:172px;resize:vertical;
+  display:block;flex:1 1 auto;width:100%;min-height:134px;resize:vertical;
   padding:14px 16px;border:0;background:transparent;outline:none;
   font-family:var(--sans);font-size:17px;line-height:34px;
 }
@@ -351,7 +351,7 @@ mark.hl{
 .empty .btn{margin-top:18px}
 
 /* ---------- 9. toast ---------- */
-.toast{position:fixed;inset-inline:0;bottom:20px;margin:0 auto;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--paper);padding:11px 18px;border-radius:999px;font-size:14px;z-index:80;opacity:0;transform:translateY(10px);transition:opacity .2s,transform .2s;pointer-events:none}
+.toast{position:fixed;inset-inline:0;top:74px;margin:0 auto;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--paper);padding:11px 18px;border-radius:999px;font-size:14px;z-index:80;opacity:0;transform:translateY(10px);transition:opacity .2s,transform .2s;pointer-events:none}
 .toast.show{opacity:1;transform:translateY(0)}
 .loading{display:flex;align-items:center;gap:14px;padding:26px 0}
 .spinner{width:20px;height:20px;border-radius:50%;border:2px solid var(--sand-2);border-top-color:var(--terra);animation:spin .7s linear infinite;flex:0 0 auto}
