@@ -113,7 +113,7 @@ h3{font-size:var(--t-body);line-height:1.5;font-weight:700}
 .brand-mark{width:26px;height:auto}
 .brand-txt{font-family:var(--ar);font-weight:700;font-size:var(--t-body);line-height:1}
 .nav-links{display:flex;align-items:center;gap:4px;transition:opacity .2s ease-out}
-.nav-link{font-size:var(--t-body);line-height:1;color:var(--muted);padding:10px 14px;border-bottom:2px solid transparent;transition:color .15s}
+.nav-link{font-size:var(--t-body);line-height:1;color:var(--muted);padding:10px 14px;border-bottom:2px solid transparent;transition:color .15s;white-space:nowrap}
 .nav-link:hover{color:var(--ink)}
 .nav-link[aria-current="page"]{color:var(--ink);font-weight:700;border-bottom-color:var(--ink)}
 .nav-tools{display:flex;align-items:center;gap:6px;flex:0 0 auto;margin-inline-start:auto}
@@ -484,7 +484,9 @@ body.ask-open #explain-screen{padding-bottom:380px}
 }
 @media (max-width:620px){
   :root{--rail:52px;--t-display:40px;--t-section:28px;--gut:16px;--nav-h:56px}
-  .nav-in{gap:12px}
+  .nav-in{gap:8px}
+  .nav-links{gap:0}
+  .nav-link{padding:10px 8px}
   .rail{padding-inline:0 10px}
   .rail .mk-l,.gutter .gr .l{display:none}
   .gutter{padding-inline:0 10px}
