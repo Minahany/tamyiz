@@ -21,20 +21,39 @@
   function showLoading() {
     var main = $('#main');
     if (!main) return;
-    main.innerHTML = '<div class="wrap narrow"><div class="screen">' +
+    main.innerHTML = '<div class="wrap"><section class="sec"><div class="rail"><span class="mk">…</span></div><div class="sec-body">' +
       '<div class="loading" role="status" aria-live="polite">' +
         '<span class="spinner" aria-hidden="true"></span>' +
         '<div><div class="lt">بقرا سطورك…</div>' +
         '<div class="ls">بقارن كل سطر باللي قبله، وبسمّي النوع من الأربعة المنشورين.</div></div>' +
-      '</div>' +
-      '<div class="sheet" aria-hidden="true"><div class="sheet-h"><span>سطورك</span></div>' +
-        '<ol class="lines">' +
-          '<li class="line"><span class="ln">1</span><div class="lc" style="color:var(--muted-2)">…</div></li>' +
-          '<li class="line"><span class="ln">2</span><div class="lc" style="color:var(--muted-2)">…</div></li>' +
-        '</ol>' +
-      '</div>' +
-    '</div></div>';
+      '</div></div></section></div>';
     main.setAttribute('aria-busy', 'true');
+  }
+
+  /* diagnose, store, open the result; prev links a fix attempt to the one before it */
+  function runRecord(question, working, prev) {
+    showLoading();
+    setTimeout(function () {
+      var dx = window.TZ.Diagnose.diagnose({ problem: question, working: working });
+      var rec = TZ.addRecord(question, working);
+      rec.typeId = (dx && dx.typeId) ? dx.typeId : (dx && dx.status === 'correct' ? 'ok' : 'none');
+      if (prev) rec.prev = prev;
+      TZ.save();
+      TZ.go('#/diagnosis/' + rec.id);
+    }, 200);
+  }
+
+  function fixRun() {
+    var rec = TZ.getRecord(TZ.S.view.id), inp = $('#fix-in');
+    if (!rec || !inp) return;
+    var val = inp.value.replace(/\s+/g, ' ').trim();
+    var dx = TZ.diagnoseRecord(rec);
+    var n = parseInt(document.querySelector('[data-act="fixrun"]').getAttribute('data-line'), 10);
+    if (!val) { TZ.toast('اكتب السطر الأول'); return; }
+    var w = rec.w.slice();
+    if (!dx || !n || n > w.length) return;
+    w[n - 1] = val;
+    runRecord(rec.q, w, { id: rec.id, line: n, typeId: rec.typeId });
   }
 
   function run(text) {
@@ -48,16 +67,7 @@
     var working = split.working || [];
     if (!working.length) { showErr('اكتب خطوة واحدة على الأقل بعد المسألة.'); return; }
 
-    showLoading();
-    /* the engine is synchronous and fast; the beat is only so the page does not
-       flash from one screen to the next */
-    setTimeout(function () {
-      var dx = window.TZ.Diagnose.diagnose({ problem: question, working: working });
-      var rec = TZ.addRecord(question, working);
-      rec.typeId = (dx && dx.typeId) ? dx.typeId : (dx && dx.status === 'correct' ? 'ok' : 'none');
-      TZ.save();
-      TZ.go('#/diagnosis/' + rec.id);
-    }, 360);
+    runRecord(question, working, null);
   }
 
   function example(exId) {
@@ -90,9 +100,9 @@
     var scr = document.getElementById('explain-screen');
     if (!scr) return '';
     var parts = [];
-    var q = scr.querySelector('.quote .qt');
+    var q = scr.querySelector('.anchor .at');
     if (q) parts.push(q.textContent.trim());
-    TZ.$$('.x-block', scr).forEach(function (b) { parts.push(b.textContent.trim()); });
+    TZ.$$('.step', scr).forEach(function (b) { parts.push(b.textContent.trim()); });
     return parts.join('. ');
   }
 
@@ -132,6 +142,37 @@
         e.preventDefault();
         var go2 = function () { var w = $('#work'); if (w) { window.scrollTo({ top: 0, behavior: 'smooth' }); w.focus({ preventScroll: true }); } };
         if (TZ.S.view.screen === 'entry') go2(); else { TZ.go('#/'); setTimeout(go2, 60); }
+        break;
+      }
+
+      case 'fixrun': fixRun(); break;
+
+      case 'next-step': {
+        var nx = document.querySelector('.step[hidden]');
+        if (nx) {
+          Array.prototype.forEach.call(document.querySelectorAll('.step.on'), function (s) { s.classList.remove('on'); s.classList.add('done'); });
+          nx.hidden = false; nx.classList.add('on');
+          nx.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+        if (!document.querySelector('.step[hidden]')) el.hidden = true;
+        break;
+      }
+
+      case 'ask-open': {
+        var panel = $('#ask-panel'), open = panel.hidden;
+        panel.hidden = !open;
+        el.setAttribute('aria-expanded', open ? 'true' : 'false');
+        $('#askbar').classList.toggle('open', open);
+        break;
+      }
+
+      case 'ask': {
+        var q = TZ.asks && TZ.asks[parseInt(el.getAttribute('data-q'), 10)];
+        var box = $('#ask-a');
+        if (q && box) {
+          box.innerHTML = TZ.rich(q.a);
+          TZ.$$('#ask-panel .chip').forEach(function (c) { c.classList.toggle('on', c === el); });
+        }
         break;
       }
 

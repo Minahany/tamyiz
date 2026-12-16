@@ -36,6 +36,7 @@
 
   /* ---------- shared pieces ---------- */
 
+  /* a quiet breadcrumb above a result screen: where you are, one way back */
   function subbar(label, backTo) {
     return '<div class="subbar"><div class="sub-in">' +
       '<button type="button" class="back" data-act="go" data-to="' + backTo + '">' + ICON_BACK + '<span>رجوع</span></button>' +
@@ -51,61 +52,29 @@
       esc(text.slice(end));
   }
 
-  function workingHTML(dx) {
-    var lines = dx.lines || [];
-    var fault = (dx.status === 'mistake' && dx.line) ? dx.line : 0;
-    var flag = (dx.status === 'unknown' && dx.line) ? dx.line : 0;
-    var out = '';
-    if (dx.question) {
-      out += '<li class="line is-q">' +
-        '<span class="ln">—</span>' +
-        '<div class="lc" dir="' + (TZ.hasAr(dx.question) ? 'rtl' : 'ltr') + '">' + TZ.lineHTML(dx.question) + '</div>' +
-      '</li>';
-    }
-    lines.forEach(function (t, i) {
-      var n = i + 1;
-      var isFault = n === fault;
-      var isFlag = n === flag;
-      var body = isFault ? markedLine(t, dx.spanStart, dx.spanEnd) : TZ.lineHTML(t);
-      out += '<li class="line' + (isFault ? ' is-fault' : (isFlag ? ' is-flag' : '')) + '">' +
-        '<span class="ln">' + n + '</span>' +
-        '<div class="lc" dir="' + (TZ.hasAr(t) ? 'rtl' : 'ltr') + '">' + body + '</div>' +
-      '</li>';
-    });
-    var hint = fault
-      ? '<span class="hint">السطر اللي فيه الغلط متعلّم</span>'
-      : (flag ? '<span class="hint neutral">السطر اللي وقفت عنده متعلّم</span>' : '<span class="hint neutral">مفيش سطر متعلّم</span>');
-    return '<section class="sheet">' +
-      '<div class="sheet-h"><span>سطورك</span>' + hint + '</div>' +
-      '<ol class="lines">' + out + '</ol>' +
-    '</section>';
+  /* a section on the grid: rail on the right, body beside it */
+  function sec(n, label, body, cls, railExtra) {
+    return '<section class="sec ' + (cls || '') + '">' +
+      '<div class="rail"><span class="mk">' + n + '</span><span class="mk-l">' + label + '</span>' + (railExtra || '') + '</div>' +
+      '<div class="sec-body">' + body + '</div></section>';
   }
 
-  /* the line the diagnosis is about, big, on its own — the evidence first */
-  function spotHTML(dx) {
+  /* the diagnosis page: the mistaken line is the hero, the rest of the
+     student's page is dimmed and smaller around it */
+  function pageHTML(dx) {
     var lines = dx.lines || [];
-    var n = (dx.status === 'mistake' && dx.line) ? dx.line : ((dx.status === 'unknown' && dx.line) ? dx.line : 0);
-    if (!n || !lines[n - 1]) return workingHTML(dx);
-    var text = lines[n - 1];
-    var body = dx.status === 'mistake' ? markedLine(text, dx.spanStart, dx.spanEnd) : TZ.lineHTML(text);
-    var rest = '';
+    var n = ((dx.status === 'mistake' || dx.status === 'unknown') && dx.line) ? dx.line : 0;
+    var out = '';
     if (dx.question) {
-      rest += '<div class="sr"><span class="sr-n">—</span>' +
-        '<span class="sr-c" dir="' + (TZ.hasAr(dx.question) ? 'rtl' : 'ltr') + '">' + TZ.lineHTML(dx.question) + '</span></div>';
+      out += '<li class="pl q"><span class="pn">—</span><span class="pt" dir="' + (TZ.hasAr(dx.question) ? 'rtl' : 'ltr') + '">' + TZ.lineHTML(dx.question) + '</span></li>';
     }
     lines.forEach(function (t, i) {
-      if (i + 1 === n) return;
-      rest += '<div class="sr"><span class="sr-n">' + (i + 1) + '</span>' +
-        '<span class="sr-c" dir="' + (TZ.hasAr(t) ? 'rtl' : 'ltr') + '">' + TZ.lineHTML(t) + '</span></div>';
+      var k = i + 1, hot = k === n;
+      var body = hot && dx.status === 'mistake' ? markedLine(t, dx.spanStart, dx.spanEnd) : TZ.lineHTML(t);
+      out += '<li class="pl' + (hot ? ' hot' : '') + '"><span class="pn">' + k + '</span>' +
+        '<span class="pt" dir="' + (TZ.hasAr(t) ? 'rtl' : 'ltr') + '">' + body + '</span></li>';
     });
-    return '<section class="spot' + (dx.status === 'mistake' ? ' is-fault' : '') + '">' +
-      '<div class="spot-h">' +
-        '<span>' + (dx.status === 'mistake' ? 'السطر اللي فيه الغلط' : 'السطر اللي وقفت عنده') + '</span>' +
-        '<span class="spot-n">' + n + ' من ' + lines.length + '</span>' +
-      '</div>' +
-      '<div class="spot-line" dir="' + (TZ.hasAr(text) ? 'rtl' : 'ltr') + '">' + body + '</div>' +
-      (rest ? '<div class="spot-rest">' + rest + '</div>' : '') +
-    '</section>';
+    return '<ol class="page-lines' + (n ? ' has-hot' : '') + '">' + out + '</ol>';
   }
 
   function typeIdOfLabel(label) {
@@ -253,6 +222,51 @@
     return dx.typeId;
   }
 
+  /* where this attempt stands against the one before it (the fix loop) */
+  function fixBanner(rec, dx) {
+    if (!rec || !rec.prev) return '';
+    var p = rec.prev, msg, cls = '';
+    if (dx.status === 'correct') { msg = 'اتصلّح. كل السطور ماشية صح دلوقتي.'; cls = ' good'; }
+    else if (dx.status === 'mistake' && dx.line > p.line) { msg = 'السطر ' + p.line + ' اتصلّح. الغلط اللي بعده في السطر ' + dx.line + '.'; cls = ' good'; }
+    else if (dx.status === 'mistake' && dx.line === p.line) {
+      var same = dx.typeId === p.typeId;
+      msg = 'السطر ' + p.line + ' لسه فيه غلط' + (same ? ' من نفس النوع.' : '، بس نوعه اتغيّر: ' + labelOf(dx.typeId) + '.');
+    } else { msg = 'جرّبت تصلّح، وده التشخيص الجديد.'; }
+    return '<div class="fixed-note' + cls + '" role="status"><span class="micro">محاولة تصليح</span><span>' + esc(msg) + '</span></div>';
+  }
+
+  /* the trust device: the types it did not pick, each with one reason */
+  function whyHTML(dx, tid) {
+    var list = dx.whyNot || [];
+    if (!list.length || dx.status !== 'mistake') return '';
+    var rows = list.map(function (w) {
+      var t = TZ.typeDef(w.type_id || w.typeId);
+      return '<li><span class="why-t">' + esc(t ? t.label : (w.type || '')) + '</span><span class="why-r">' + TZ.rich(w.reason || '') + '</span></li>';
+    }).join('');
+    return '<details class="why" open><summary><span>ليه مش الأنواع التانية؟</span><span class="micro">' + list.length + ' أنواع استبعدتها</span></summary>' +
+      '<ul class="why-list">' + rows + '</ul></details>';
+  }
+
+  /* one short question, only when the engine says two types fit */
+  function clarifyHTML(dx, rec) {
+    if (!dx.clarify || dx.status !== 'mistake') return '';
+    var c = dx.clarify;
+    var p = pickOf(rec);
+    var opts = [c.option_1, c.option_2].map(function (o, i) {
+      if (!o) return '';
+      var n = i + 1;
+      return '<button type="button" class="opt' + (p === n ? ' on' : '') + '" data-act="pick" data-pick="' + n + '">' +
+        '<span class="k">' + n + '</span><span>' + esc(o.text) + '</span></button>';
+    }).join('');
+    return '<div class="askq card">' +
+      '<div class="micro">سؤال واحد قبل ما أحكم</div>' +
+      '<div class="askq-q">' + TZ.rich(c.question) + '</div>' +
+      '<div class="opts">' + opts + '</div>' +
+      (c.note ? '<div class="askq-note">' + TZ.rich(c.note) + '</div>' : '') +
+      (p ? '<div><button type="button" class="btn btn-quiet btn-sm" data-act="unpick">غيّر إجابتي</button></div>' : '') +
+    '</div>';
+  }
+
   function diagnosis(id) {
     var rec = TZ.getRecord(id);
     if (!rec) return entry();
@@ -263,95 +277,54 @@
     var t = TZ.typeDef(tid);
     var isMistake = dx.status === 'mistake';
     var isCorrect = dx.status === 'correct';
-
-    var glyph = isCorrect ? '✓' : (isMistake && t ? t.glyph : '…');
-    var badgeCls = isCorrect ? 'type-badge ok' : (isMistake ? 'type-badge' : 'type-badge none');
-    var title = isCorrect ? 'مفيش غلط'
-      : (isMistake && t ? t.label : 'مش قادر أسمّي النوع');
-    var sub = isMistake && t ? (dx.subtype || t.short) : '';
+    var title = isCorrect ? 'مفيش غلط' : (isMistake && t ? t.label : 'مش قادر أسمّي النوع');
     var eyebrow = isCorrect
-      ? 'تمييز قرا ' + dx.lines.length + ' ' + (dx.lines.length === 1 ? 'سطر' : 'أسطر') + ' · كله ماشي صح'
-      : (isMistake
-        ? 'الغلط في السطر ' + dx.line + ' من ' + dx.lines.length
-        : 'تمييز قرا ' + dx.lines.length + ' ' + (dx.lines.length === 1 ? 'سطر' : 'أسطر'));
+      ? 'قريت ' + dx.lines.length + ' ' + (dx.lines.length === 1 ? 'سطر' : 'أسطر') + ' وكلها ماشية صح'
+      : (isMistake ? 'الغلط في السطر ' + dx.line + ' من ' + dx.lines.length : 'وقفت عند السطر ' + (dx.line || '') );
 
-    var note = isMistake
-      ? (tid === dx.typeId ? dx.note : (t ? t.definition : ''))
-      : dx.reason;
+    var note = isMistake ? (tid === dx.typeId ? dx.note : (t ? t.definition : '')) : dx.reason;
+    var plain = isMistake ? (t && t.plain ? t.plain : '') :
+      (isCorrect ? 'كل سطر بيتبع اللي قبله، والإجابة مطابقة للمطلوب.' : 'السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم.');
 
-    /* one short sentence a young student reads in one go; the engine's own
-       sentence stays underneath as the detail */
-    var plain = isMistake
-      ? (t && t.plain ? t.plain : '')
-      : (isCorrect
-        ? 'كل سطر بيتبع اللي قبله، والإجابة مطابقة للمطلوب.'
-        : 'السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم.');
+    /* the chip opens "why does this happen": two sentences from the type */
+    var chip = isMistake && t
+      ? '<details class="typechip"><summary><span class="tg" aria-hidden="true">' + esc(t.glyph) + '</span><span>' + esc(t.label) + '</span><span class="micro">ليه بيحصل؟</span></summary>' +
+          '<div class="typechip-body card"><p>' + esc(t.definition) + '</p><p>' + esc(t.rule) + '</p></div></details>'
+      : '<span class="typechip static"><span class="tg" aria-hidden="true">' + (isCorrect ? '✓' : '…') + '</span><span>' + esc(title) + '</span></span>';
 
-    var out = subbar('التشخيص', '#/') +
-      '<div class="wrap narrow">' +
-      '<div class="screen">' +
-        '<div class="verdict" aria-live="polite">' +
-          '<div class="verdict-top">' +
-            '<span class="' + badgeCls + '">' + esc(glyph) + '</span>' +
-            '<div>' +
-              '<div class="eyebrow">' + esc(eyebrow) + '</div>' +
-              '<h1 class="verdict-type">' + esc(title) + '</h1>' +
-            '</div>' +
-          '</div>' +
-          (plain ? '<p class="verdict-plain">' + TZ.rich(plain) + '</p>' : '') +
-        '</div>' +
+    var fix = '';
+    if (isMistake && dx.lineText) {
+      fix = '<div class="fix card">' +
+        '<label class="fix-h" for="fix-in">جرّب تصلّح السطر ' + dx.line + ' بنفسك</label>' +
+        '<p class="fix-p">عدّل السطر واضغط شغّل. تمييز هيقولك لو اتصلّح، أو النوع اللي بعده.</p>' +
+        '<div class="fix-row">' +
+          '<input id="fix-in" class="fix-in" dir="ltr" value="' + esc(dx.lineText) + '" spellcheck="false" autocomplete="off" autocapitalize="off">' +
+          '<button type="button" class="btn btn-primary" data-act="fixrun" data-line="' + dx.line + '"><span>شغّل تاني</span></button>' +
+        '</div></div>';
+    }
 
-        spotHTML(dx) +
-        (note ? '<p class="verdict-note">' + TZ.rich(note) + '</p>' : '') +
-        clarifyHTML(dx, rec) +
-        whyHTML(dx, tid) +
+    var rot = (isMistake && t) ? '<span class="rot">' + esc(t.label) + '</span>' : '';
+    var body =
+      fixBanner(rec, dx) +
+      '<div class="eyebrow" aria-live="polite">' + esc(eyebrow) + '</div>' +
+      pageHTML(dx) +
+      '<div class="verdict-row">' + chip + '</div>' +
+      (plain ? '<p class="verdict-plain">' + TZ.rich(plain) + '</p>' : '') +
+      (note ? '<p class="verdict-note">' + TZ.rich(note) + '</p>' : '') +
+      clarifyHTML(dx, rec) +
+      whyHTML(dx, tid) +
+      fix +
+      '<div class="cta-row">' +
+        '<button type="button" class="btn btn-primary" data-act="go" data-to="#/explain/' + esc(rec.id) + '">' +
+          '<span>' + (isMistake ? 'اشرحلي التصحيح' : (isCorrect ? 'إزاي أتأكد بنفسي؟' : 'شوف التفاصيل')) + '</span>' + ICON_ARROW +
+        '</button>' +
+        '<button type="button" class="btn btn-ghost" data-act="edit-again">عدّل سطورك</button>' +
+        '<button type="button" class="btn btn-quiet" data-act="go" data-to="#/">مسألة تانية</button>' +
+      '</div>';
 
-        '<div class="cta-row">' +
-          '<button type="button" class="btn btn-primary" data-act="go" data-to="#/explain/' + esc(rec.id) + '">' +
-            '<span>' + (isMistake ? 'اشرحلي التصحيح' : (isCorrect ? 'إزاي أتأكد بنفسي؟' : 'شوف التفاصيل')) + '</span>' + ICON_ARROW +
-          '</button>' +
-          '<button type="button" class="btn btn-ghost" data-act="edit-again">عدّل سطورك</button>' +
-          '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/">مسألة تانية</button>' +
-        '</div>' +
-      '</div></div>';
-    return out;
+    return subbar('التشخيص', '#/') +
+      '<div class="wrap">' + sec('02', 'التشخيص', body, 'dx', rot) + '</div>';
   }
-
-  /* the one short question, only when the engine says two types fit */
-  function clarifyHTML(dx, rec) {
-    if (!dx.clarify || dx.status !== 'mistake') return '';
-    var c = dx.clarify;
-    var p = pickOf(rec);
-    var opts = [c.option_1, c.option_2].map(function (o, i) {
-      if (!o) return '';
-      var n = i + 1;
-      var on = p === n;
-      return '<button type="button" class="opt" data-act="pick" data-pick="' + n + '"' +
-        (on ? ' style="border-color:var(--terra);background:var(--terra-tint)"' : '') + '>' +
-        '<span class="k">' + n + '</span>' +
-        '<span>' + esc(o.text) + '</span>' +
-      '</button>';
-    }).join('');
-    return '<div class="askq">' +
-      '<div class="askq-h">سؤال واحد قبل ما أحكم</div>' +
-      '<div class="askq-q">' + TZ.rich(c.question) + '</div>' +
-      '<div class="opts">' + opts + '</div>' +
-      (c.note ? '<div class="askq-note">' + TZ.rich(c.note) + '</div>' : '') +
-      (p ? '<div class="askq-done"><button type="button" class="btn btn-quiet btn-sm" data-act="unpick">غيّر إجابتي</button></div>' : '') +
-    '</div>';
-  }
-
-  function whyHTML(dx, tid) {
-    var list = dx.whyNot || [];
-    if (!list.length || dx.status !== 'mistake') return '';
-    var rows = list.map(function (w) {
-      var t = TZ.typeDef(w.typeId);
-      return '<div class="why-item"><b>' + esc(t ? t.label : w.typeId) + '؟</b>' + TZ.rich(w.reason || '') + '</div>';
-    }).join('');
-    return '<details class="why"><summary>ليه مش الأنواع التانية؟</summary>' +
-      '<div class="why-body">' + rows + '</div></details>';
-  }
-
 
   /* ---------- 3. explain ---------- */
 
@@ -380,9 +353,7 @@
       } else {
         blocks.push({ h: 'اللي حصل', body: dx.note });
         blocks.push({ h: 'القاعدة', body: t ? t.rule : '', rule: true });
-        if (level === 'full') {
-          blocks.push({ h: 'علشان متتكررش', body: t ? t.avoid : '' });
-        }
+        if (level === 'full') blocks.push({ h: 'علشان متتكررش', body: t ? t.avoid : '' });
       }
     } else if (dx.status === 'correct') {
       blocks.push({ h: 'النتيجة', body: dx.reason });
@@ -409,99 +380,100 @@
     var isMistake = dx.status === 'mistake';
     var isCorrect = dx.status === 'correct';
     var level = S.level;
-
     var title = isCorrect ? 'مفيش غلط' : (isMistake && t ? t.label : 'مش قادر أسمّي النوع');
-    var subBits = [];
-    if (isMistake) subBits.push('السطر ' + dx.line);
-    if (isMistake && t) subBits.push(dx.subtype || t.short);
-    var glyph = isCorrect ? '✓' : (isMistake && t ? t.glyph : '…');
-    var badgeCls = isCorrect ? 'type-badge ok' : (isMistake ? 'type-badge' : 'type-badge none');
 
-    var quote = '';
+    var anchor = '';
     if (isMistake && dx.lineText) {
-      quote = '<div class="quote">' +
-        '<span class="qn">السطر ' + dx.line + '</span>' +
-        '<div class="qt" dir="' + (TZ.hasAr(dx.lineText) ? 'rtl' : 'ltr') + '">' +
-          markedLine(dx.lineText, dx.spanStart, dx.spanEnd) +
-        '</div>' +
-      '</div>';
+      anchor = '<div class="anchor"><span class="micro">السطر ' + dx.line + '</span>' +
+        '<span class="at" dir="' + (TZ.hasAr(dx.lineText) ? 'rtl' : 'ltr') + '">' + markedLine(dx.lineText, dx.spanStart, dx.spanEnd) + '</span></div>';
     }
 
-    var levels = D.levels.map(function (l) {
+    var levelBtns = D.levels.map(function (l) {
       return '<button type="button" data-act="level" data-level="' + l.id + '" aria-pressed="' +
         (l.id === level ? 'true' : 'false') + '">' + esc(l.label) + '</button>';
     }).join('');
+    var seg = function (cls) { return '<div class="seg ' + cls + ' no-print" role="group" aria-label="مستوى الشرح">' + levelBtns + '</div>'; };
 
-    var blocks = blocksFor(dx, t, level).map(function (b) {
-      return '<div class="x-block' + (b.rule ? ' rule' : '') + '">' +
-        '<div class="xh">' + esc(b.h) + '</div>' +
-        '<p>' + paraHTML(b.body) + '</p>' +
-      '</div>';
+    var blocks = blocksFor(dx, t, level);
+    var steps = blocks.map(function (b, i) {
+      return '<li class="step' + (i === 0 ? ' on' : '') + '" data-step="' + i + '"' + (i === 0 ? '' : ' hidden') + '>' +
+        '<span class="sn num">' + (i + 1) + '</span>' +
+        '<div class="sb">' + anchor + '<div class="xh">' + esc(b.h) + '</div>' +
+        '<p class="' + (b.rule ? 'rule' : '') + '">' + paraHTML(b.body) + '</p></div></li>';
     }).join('');
 
-    var whyFull = '';
-    if (level === 'full' && isMistake && dx.whyNot && dx.whyNot.length) {
-      whyFull = whyHTML(dx, tid);
-    }
+    var whyFull = (level === 'full' && isMistake && dx.whyNot && dx.whyNot.length) ? whyHTML(dx, tid) : '';
 
-    var a11y = '<div class="a11y">' +
-      '<span class="lab">حجم الخط</span>' +
+    var a11y = '<div class="a11y no-print">' +
+      '<span class="micro">حجم الخط</span>' +
       '<div class="sizes" role="group" aria-label="حجم الخط">' +
         ['1', '2', '3', '4'].map(function (n) {
           return '<button type="button" data-act="size" data-size="' + n + '" aria-pressed="' +
             (S.size === n ? 'true' : 'false') + '">' + ({ '1': 'A', '2': 'A+', '3': 'A++', '4': 'A+++' })[n] + '</button>';
         }).join('') +
       '</div>' +
-      '<button type="button" class="btn btn-ghost" data-act="contrast" aria-pressed="' + (S.contrast === 'high') + '">تباين عالي</button>' +
-      '<button type="button" class="btn btn-ghost" data-act="focus" aria-pressed="' + (S.focus ? 'true' : 'false') + '">سطر واحد في المرة</button>' +
-      '<button type="button" class="btn btn-ghost" data-act="speak">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="width:17px;height:17px"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 8.5a5 5 0 010 7"/></svg>' +
-        '<span>اسمع الشرح</span>' +
-      '</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="contrast" aria-pressed="' + (S.contrast === 'high') + '">تباين عالي</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="focus" aria-pressed="' + (S.focus ? 'true' : 'false') + '">سطر واحد في المرة</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="speak">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 8.5a5 5 0 010 7"/></svg>' +
+        '<span>اسمع الشرح</span></button>' +
     '</div>';
 
     var focusNav = S.focus
       ? '<div class="focus-nav no-print">' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="sentence" data-dir="-1">السابق</button>' +
-          '<span id="focus-count">1 من ' + sentences(blocksFor(dx, t, level)[0] ? blocksFor(dx, t, level)[0].body : '').length + '</span>' +
+          '<span id="focus-count" class="micro">1 من ' + sentences(blocks[0] ? blocks[0].body : '').length + '</span>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="sentence" data-dir="1">التالي</button>' +
-        '</div>'
-      : '';
+        '</div>' : '';
+
+    /* "اسأل عن السطر ده": three set questions, answered from the same local engine */
+    var asks = [];
+    if (isMistake && t) {
+      asks = [
+        { q: 'ليه ده غلط؟', a: dx.note || t.definition },
+        { q: 'إيه القاعدة؟', a: t.rule },
+        { q: 'إزاي أتجنبه؟', a: t.avoid }
+      ];
+    }
+    TZ.asks = asks;
+    var askbar = asks.length
+      ? '<div class="askbar no-print" id="askbar">' +
+          '<div class="askbar-panel" id="ask-panel" hidden>' +
+            '<div class="ask-qs">' + asks.map(function (a, i) {
+              return '<button type="button" class="chip" data-act="ask" data-q="' + i + '">' + esc(a.q) + '</button>';
+            }).join('') + '</div>' +
+            '<p class="ask-a" id="ask-a" aria-live="polite"></p>' +
+          '</div>' +
+          '<button type="button" class="askbar-btn" data-act="ask-open" aria-expanded="false"><span>اسأل عن السطر ' + dx.line + '</span>' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>' +
+        '</div>' : '';
+
+    var body =
+      '<div class="eyebrow">' + (isMistake ? 'السطر ' + dx.line + ' · ' + esc(dx.subtype || (t ? t.short : '')) : 'تمييز') + '</div>' +
+      '<h1 class="x-title">' + esc(title) + '</h1>' +
+      seg('seg-top') +
+      '<ol class="steps">' + steps + '</ol>' +
+      (blocks.length > 1 ? '<button type="button" class="btn btn-ghost next-step no-print" data-act="next-step"><span>الخطوة اللي بعدها</span>' + ICON_ARROW + '</button>' : '') +
+      whyFull + focusNav + a11y +
+      '<div class="cta-row no-print">' +
+        '<button type="button" class="btn btn-primary" data-act="edit-again"><span>عدّل سطورك واعمل تاني</span>' + ICON_ARROW + '</button>' +
+        '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/">مسألة تانية</button>' +
+        '<button type="button" class="btn btn-quiet" data-act="go" data-to="#/file">ملفي</button>' +
+      '</div>';
 
     return subbar('الشرح', '#/diagnosis/' + rec.id) +
-      '<div class="wrap narrow"><div class="screen' + (S.focus ? ' focus-on' : '') + '" id="explain-screen">' +
-        '<div class="verdict-top">' +
-          '<span class="' + badgeCls + '">' + esc(glyph) + '</span>' +
-          '<div>' +
-            '<h1 class="verdict-type" style="font-size:clamp(24px,3.4vw,32px)">' + esc(title) + '</h1>' +
-            (subBits.length ? '<div class="verdict-sub">' + esc(subBits.join(' · ')) + '</div>' : '') +
-          '</div>' +
-        '</div>' +
-        quote +
-        '<div class="levels-row no-print">' +
-          '<span class="lab">مستوى الشرح</span>' +
-          '<div class="levels" role="group" aria-label="مستوى الشرح">' + levels + '</div>' +
-        '</div>' +
-        blocks +
-        whyFull +
-        focusNav +
-        a11y +
-        '<div class="cta-row">' +
-          '<button type="button" class="btn btn-primary" data-act="edit-again">' +
-            '<span>عدّل سطورك واعمل تاني</span>' + ICON_ARROW +
-          '</button>' +
-          '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/">مسألة تانية</button>' +
-          '<button type="button" class="btn btn-quiet" data-act="go" data-to="#/file">ملفي</button>' +
-        '</div>' +
-      '</div></div>';
+      '<div class="wrap" id="explain-screen">' +
+        '<div class="' + (S.focus ? 'focus-on' : '') + '">' +
+        sec('03', 'الشرح', body, 'ex-sec',
+          '<span class="mk-l rail-lab">مستوى الشرح</span>' + seg('seg-rail')) +
+        '</div></div>' + askbar;
   }
 
   /* ---------- 4. file ---------- */
 
   function fmtDate(ts) {
-    try {
-      return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(new Date(ts));
-    } catch (e) { return ''; }
+    try { return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(new Date(ts)); }
+    catch (e) { return ''; }
   }
 
   function tallyOf(recs) {
@@ -514,113 +486,92 @@
     return { counts: counts, total: total };
   }
 
+  function orderOf(T) {
+    var order = ['sign', 'order-of-operations', 'misread-question', 'unit', 'none', 'ok'];
+    Object.keys(T.counts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    return order;
+  }
+
+  /* consecutive local days, ending today, with at least one diagnosis */
+  function streakOf(recs) {
+    var days = {};
+    recs.forEach(function (r) { var d = new Date(r.t); days[d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate()] = 1; });
+    var n = 0, d = new Date();
+    for (;;) {
+      if (days[d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate()]) { n++; d.setDate(d.getDate() - 1); }
+      else break;
+    }
+    return n;
+  }
+
   function fileScreen() {
     var recs = S.records.slice().reverse();
     var T = tallyOf(S.records);
 
     if (!recs.length) {
-      return subbar('ملفي', '#/') +
-        '<div class="wrap narrow"><div class="screen">' +
-          '<div class="empty">' +
-            '<h2>ملفك فاضي لسه</h2>' +
-            '<p>كل مسألة تشخّصها بتتسجل هنا على جهازك. لما يبقى عندك كام مسألة، هتشوف نوع الغلط المتكرر عندك، وتقدر تنزّل ملف توريه لمدرّسك.</p>' +
-            '<button type="button" class="btn btn-primary" data-act="go" data-to="#/">' +
-              '<span>ابدأ بمسألة</span>' + ICON_ARROW +
-            '</button>' +
-          '</div>' +
-        '</div></div>';
+      return subbar('ملفي', '#/') + '<div class="wrap">' + sec('04', 'ملفك',
+        '<h1 class="x-title">ملفك فاضي لسه</h1>' +
+        '<p class="lede">كل مسألة تشخّصها بتتسجل هنا على جهازك. بعد كام مسألة هتشوف نوع الغلط المتكرر عندك، وتقدر تنزّل ورقة توريها لمدرّسك.</p>' +
+        '<div class="cta-row"><button type="button" class="btn btn-primary" data-act="go" data-to="#/"><span>ابدأ بمسألة</span>' + ICON_ARROW + '</button></div>') + '</div>';
     }
 
-    var order = ['sign', 'order-of-operations', 'misread-question', 'unit', 'none', 'ok'];
-    Object.keys(T.counts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
-
-    var readRows = order.filter(function (k) { return T.counts[k]; }).map(function (k) {
-      return '<li><span class="rl">' + esc(labelOf(k)) + '</span>' +
-        '<span class="rn num">' + T.counts[k] + '</span></li>';
-    }).join('');
-
-    var topId = order.filter(function (k) { return T.counts[k] && k !== 'ok' && k !== 'none'; })
+    var four = D.taxonomy.filter(function (t) { return t.id !== 'none'; });
+    var topId = four.map(function (t) { return t.id; }).filter(function (k) { return T.counts[k]; })
       .sort(function (a, b) { return T.counts[b] - T.counts[a]; })[0];
 
-    var list = recs.map(function (r) {
-      var first = (r.w && r.w[0]) || r.q || '';
-      return '<button type="button" class="rec" data-act="go" data-to="#/explain/' + esc(r.id) + '">' +
-        '<span class="type-badge' + (r.typeId && r.typeId !== 'ok' ? '' : ' none') + '" style="width:34px;height:34px;font-size:15px;border-radius:10px">' +
-          esc(glyphOf(r.typeId)) + '</span>' +
-        '<span class="rc">' +
-          '<span class="rt">' + esc(labelOf(r.typeId)) + '</span>' +
-          '<span class="rm">' + esc(fmtDate(r.t)) + ' · ' + esc(first.length > 42 ? first.slice(0, 42) + '…' : first) + '</span>' +
-        '</span>' +
-        ICON_CHEV +
-      '</button>';
+    var cells = four.map(function (t) {
+      var c = T.counts[t.id] || 0, ticks = '';
+      for (var i = 0; i < Math.min(c, 12); i++) ticks += '<i></i>';
+      return '<div class="cell' + (t.id === topId ? ' top' : '') + '">' +
+        '<div class="cell-h"><span class="tg" aria-hidden="true">' + esc(t.glyph) + '</span><span class="cell-l">' + esc(t.label) + '</span></div>' +
+        '<div class="cell-n num">' + c + '</div>' +
+        '<div class="ticks" aria-hidden="true">' + ticks + '</div></div>';
     }).join('');
 
-    return subbar('ملفي', '#/') +
-      '<div class="wrap narrow"><div class="screen">' +
-        '<div class="file-head">' +
-          '<div>' +
-            '<h1>ملفك</h1>' +
-            '<p class="lede">كل مسألة شخّصتها، محفوظة على جهازك انت. مفيش حسابات ومفيش أسماء.</p>' +
-          '</div>' +
-        '</div>' +
+    var last = recs.slice(0, 10).map(function (r) {
+      var first = (r.w && r.w[0]) || r.q || '';
+      return '<li><button type="button" class="rec" data-act="go" data-to="#/explain/' + esc(r.id) + '">' +
+        '<span class="rc"><span class="rm">' + esc(fmtDate(r.t)) + '</span>' +
+        '<span class="rt math" dir="ltr">' + esc(first.length > 44 ? first.slice(0, 44) + '…' : first) + '</span></span>' +
+        '<span class="tchip">' + esc(labelOf(r.typeId)) + '</span></button></li>';
+    }).join('');
 
-        '<section class="read">' +
-          '<p class="read-line">' +
-            'شخّصت <b>' + T.total + '</b> ' + TZ.plural(T.total) + ' على الجهاز ده. ' +
-            (topId
-              ? 'الغلط اللي بيتكرر عندك <b>' + esc(labelOf(topId)) + '</b>، ' + T.counts[topId] + ' من ' + T.total + '.'
-              : 'كلها ماشية صح لحد دلوقتي.') +
-          '</p>' +
-          '<ul class="read-list">' + readRows + '</ul>' +
-        '</section>' +
+    var st = streakOf(S.records);
+    var streak = st >= 2 ? '<p class="streak"><span class="dot" aria-hidden="true"></span>' + st + ' أيام ورا بعض بتتمرّن.</p>' : '';
 
-        '<div class="rec-list">' + list + '</div>' +
+    var s1 = '<h1 class="x-title">ملفك</h1>' +
+      '<p class="read-line">شخّصت <b class="num">' + T.total + '</b> ' + TZ.plural(T.total) + ' على الجهاز ده. ' +
+        (topId ? 'الغلط اللي بيتكرر عندك <b>' + esc(labelOf(topId)) + '</b>، <span class="num">' + T.counts[topId] + '</span> من <span class="num">' + T.total + '</span>.' : 'كلها ماشية صح لحد دلوقتي.') + '</p>' +
+      '<div class="cells">' + cells + '</div>' + streak;
 
-        '<div class="doc-wrap">' +
-          '<h2>اللي المدرّس هيشوفه</h2>' +
-          '<p class="lede">ده نفس الملف اللي هيتنزّل: أنواع الغلط وعددها، من غير اسمك ومن غير نص المسائل.</p>' +
-          teacherDoc(T) +
-          '<div class="cta-row no-print">' +
-            '<button type="button" class="btn btn-primary" data-act="download">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>' +
-              '<span>نزّل الملف</span>' +
-            '</button>' +
-            '<button type="button" class="btn btn-ghost" data-act="print">اطبع أو PDF</button>' +
-          '</div>' +
-        '</div>' +
+    var s2 = '<h2>آخر ' + (recs.length > 10 ? 'عشر' : 'المسائل') + (recs.length > 10 ? ' مسائل' : '') + '</h2>' +
+      '<ul class="rec-list">' + last + '</ul>';
 
-        '<div class="cta-row">' +
-          '<button type="button" class="btn btn-primary" data-act="go" data-to="#/">' +
-            '<span>مسألة جديدة</span>' + ICON_ARROW +
-          '</button>' +
-          '<button type="button" class="btn btn-quiet" data-act="clear">امسح الملف</button>' +
-        '</div>' +
-      '</div></div>';
+    var s3 = '<h2>اللي المدرّس هيشوفه</h2>' +
+      '<p class="lede">نفس الورقة اللي هتتنزّل: أنواع الغلط وعددها، من غير اسمك ومن غير نص المسائل.</p>' +
+      teacherDoc(T) +
+      '<div class="cta-row no-print">' +
+        '<button type="button" class="btn btn-primary" data-act="download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span>نزّل الورقة</span></button>' +
+        '<button type="button" class="btn btn-ghost" data-act="print">اطبع أو PDF</button>' +
+        '<button type="button" class="btn btn-quiet" data-act="clear">امسح الملف</button>' +
+      '</div>';
+
+    return subbar('ملفي', '#/') + '<div class="wrap">' +
+      sec('04', 'ملفك', s1) + sec('05', 'آخر المسائل', s2) + sec('06', 'ورقة المدرّس', s3) + '</div>';
   }
 
   function teacherDoc(T) {
-    var order = ['sign', 'order-of-operations', 'misread-question', 'unit', 'none', 'ok'];
-    Object.keys(T.counts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
-    var rows = order.filter(function (k) { return T.counts[k]; }).map(function (k) {
+    var rows = orderOf(T).filter(function (k) { return T.counts[k]; }).map(function (k) {
       var pct = Math.round((T.counts[k] / T.total) * 100);
-      return '<tr><td>' + esc(labelOf(k)) + '</td>' +
-        '<td class="n num">' + T.counts[k] + '</td>' +
-        '<td class="n num">' + pct + '%</td></tr>';
+      return '<tr><td>' + esc(labelOf(k)) + '</td><td class="n num">' + T.counts[k] + '</td><td class="n num">' + pct + '%</td></tr>';
     }).join('');
-    return '<div class="sheet-doc" id="doc">' +
-      '<div class="doc-h">' +
-        '<div>' +
-          '<div class="dh-t">تقرير أخطاء — تمييز</div>' +
-          '<div class="dh-s">' + T.total + ' ' + TZ.plural(T.total) + ' · اتعمل في ' + esc(fmtDate(Date.now())) + '</div>' +
-        '</div>' +
-        '<div class="doc-brand">' + LOGO + '<span>تمييز</span></div>' +
-      '</div>' +
-      '<table class="doc-table">' +
-        '<thead><tr><th>نوع الغلط</th><th class="n">مرات</th><th class="n">النسبة</th></tr></thead>' +
-        '<tbody>' + rows + '</tbody>' +
-      '</table>' +
-      '<p class="doc-note">الملف ده فيه أنواع الأخطاء وعددها بس: مفيش اسم، ومفيش نص مسائل. لو حابب تشوف مسألة بعينها، الطالب هو اللي يوريهالك.</p>' +
-    '</div>';
+    return '<div class="paper"><div class="sheet-doc" id="doc">' +
+      '<div class="doc-h"><div><div class="dh-t">تقرير أخطاء</div>' +
+        '<div class="dh-s micro">' + T.total + ' ' + TZ.plural(T.total) + ' · ' + esc(fmtDate(Date.now())) + '</div></div>' +
+        '<div class="doc-brand">' + LOGO + '<span>تمييز</span></div></div>' +
+      '<table class="doc-table"><thead><tr><th>نوع الغلط</th><th class="n">مرات</th><th class="n">النسبة</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<p class="doc-note">الورقة دي فيها أنواع الأخطاء وعددها بس: مفيش اسم، ومفيش نص مسائل. لو حابب تشوف مسألة بعينها، الطالب هو اللي يوريهالك.</p>' +
+    '</div></div>';
   }
 
   /* the downloaded file: the same document, standalone and printable */
@@ -713,5 +664,5 @@
   TZ.paintFocus = paintFocus;
   TZ.focusStep = function (d) { focusIdx += d; paintFocus(); };
   TZ.exportHTML = exportHTML;
-  TZ.screens._h = { subbar: subbar, workingHTML: workingHTML, markedLine: markedLine, chosenType: chosenType, ICON_ARROW: ICON_ARROW, ICON_CHEV: ICON_CHEV, LOGO: LOGO, sentences: sentences };
+  TZ.screens._h = { subbar: subbar, markedLine: markedLine, chosenType: chosenType, ICON_ARROW: ICON_ARROW, ICON_CHEV: ICON_CHEV, LOGO: LOGO, sentences: sentences };
 })();
