@@ -102,7 +102,7 @@
     var ta = document.getElementById('work');
     var g = document.getElementById('gutter');
     if (!ta || !g) return;
-    var n = Math.max(6, TZ.linesOf(ta.value).length + 1);
+    var n = Math.max(1, TZ.linesOf(ta.value).length);
     if (g.childElementCount !== n) g.innerHTML = gutterHTML(n);
     /* scroll the numbers with the text when the box scrolls */
     g.style.transform = 'translateY(' + (-ta.scrollTop) + 'px)';
@@ -140,7 +140,7 @@
             '<div class="field">' +
               '<label class="sr-only" for="work">المسألة وخطواتك</label>' +
               '<div class="editor">' +
-                '<div class="gutter" id="gutter" aria-hidden="true">' + gutterHTML(6) + '</div>' +
+                '<div class="gutter" id="gutter" aria-hidden="true">' + gutterHTML(1) + '</div>' +
                 '<textarea id="work" dir="auto" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
                   'placeholder="اكتب المسألة في أول سطر، وبعدها كل خطوة في سطر.&#10;&#10;3(x − 4) = 2x − 5&#10;3x + 12 = 2x − 5"></textarea>' +
               '</div>' +
