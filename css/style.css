@@ -259,6 +259,32 @@ mark.hl{
 .line-tag{display:inline-flex;align-items:center;gap:5px;margin-inline-start:10px;font-size:11.5px;font-weight:600;color:var(--terra-deep);vertical-align:middle}
 [data-theme="dark"] .line-tag{color:#FFB39C}
 
+
+/* ---------- 6c2. the line the diagnosis is about ---------- */
+.spot{margin:20px 0 0;border:1px solid var(--sand-2);border-radius:var(--r-card);background:var(--surface);overflow:hidden;box-shadow:var(--shadow-1)}
+.spot-h{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 18px;border-bottom:1px solid var(--sand);background:var(--wash);font-size:12.5px;font-weight:600;color:var(--muted)}
+.spot-n{font-weight:400;color:var(--muted-2);font-variant-numeric:tabular-nums}
+.spot-line{padding:30px 20px;font-family:var(--sans);font-size:clamp(21px,5.6vw,30px);font-weight:600;line-height:1.5;text-align:center;letter-spacing:.005em;overflow-wrap:anywhere}
+.spot-line mark.hl{background:rgba(242,84,45,.2);box-shadow:inset 0 -3px 0 var(--terra);padding:0 4px}
+.spot.is-fault .spot-line{position:relative}
+.spot.is-fault .spot-line::after{content:"";position:absolute;inset-inline-start:0;top:12px;bottom:12px;width:3px;background:var(--terra);border-radius:2px}
+.spot-rest{border-top:1px dashed var(--sand);padding:8px 0;background:var(--paper)}
+.sr{display:grid;grid-template-columns:30px 1fr;gap:8px;align-items:baseline;padding:5px 18px;font-size:14px;color:var(--muted-2)}
+.sr-n{font-size:11.5px;text-align:center;font-variant-numeric:tabular-nums;opacity:.8}
+.sr-c{overflow-wrap:anywhere;text-align:right;line-height:1.7}
+.sr-c[dir="rtl"]{font-family:var(--ar)}
+
+/* ---------- 9b. what your file says ---------- */
+.read{margin:22px 0 0;border:1px solid var(--sand);border-radius:var(--r-card);background:var(--surface);padding:20px 22px;box-shadow:var(--shadow-1)}
+.read-line{margin:0;font-size:17px;line-height:1.9;color:var(--ink)}
+.read-line b{font-weight:700;color:var(--terra-deep)}
+[data-theme="dark"] .read-line b{color:#FFB39C}
+.read-list{list-style:none;margin:14px 0 0;padding:0;border-top:1px solid var(--sand)}
+.read-list li{display:flex;justify-content:space-between;gap:14px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--sand);font-size:15.5px}
+.read-list li:last-child{border-bottom:0;padding-bottom:0}
+.read-list .rl{color:var(--ink)}
+.read-list .rn{font-variant-numeric:tabular-nums;color:var(--muted-2);font-size:15px}
+
 /* ---------- 6d. one question ---------- */
 .askq{margin-top:24px;border:1px solid var(--terra);border-radius:var(--r-card);background:var(--surface);padding:18px;box-shadow:var(--shadow-1)}
 .askq-h{display:flex;align-items:center;gap:9px;font-size:12.5px;font-weight:600;color:var(--terra-deep);margin-bottom:8px}
@@ -328,8 +354,8 @@ mark.hl{
 .rec{display:flex;gap:14px;align-items:center;width:100%;text-align:start;padding:13px 16px;border:1px solid var(--sand);border-radius:14px;background:var(--surface);transition:border-color .15s,background .15s}
 .rec:hover{border-color:var(--sand-2);background:var(--wash)}
 .rec .rc{flex:1 1 auto;min-width:0}
-.rec .rt{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rec .rm{font-size:12.5px;color:var(--muted-2);margin-top:1px;font-variant-numeric:tabular-nums}
+.rec .rt{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec .rm{display:block;font-size:12.5px;color:var(--muted-2);margin-top:1px;font-variant-numeric:tabular-nums}
 .rec svg{width:16px;height:16px;color:var(--muted-2);flex:0 0 auto}
 .doc-wrap{margin-top:30px}
 .doc-wrap h2{font-size:20px}
