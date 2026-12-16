@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/fonts/fonts.css">
-<link rel="stylesheet" href="css/style.css?v=13">
+<link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
 
@@ -25,6 +25,7 @@
     </a>
 
     <nav class="nav-links" aria-label="التنقل">
+      <a class="nav-link" href="#/" data-act="go" data-to="#/" data-nav="new">اكتب</a>
       <a class="nav-link" href="#/file" data-nav="file">ملفي</a>
     </nav>
 
@@ -40,37 +41,56 @@
 
 <footer class="foot">
   <div class="foot-in">
-    <div class="foot-brand">
-      <a class="brand brand-sm" href="#/" data-act="go" data-to="#/" aria-label="تمييز — الصفحة الرئيسية">
-        <svg class="brand-mark" viewBox="0 0 500 430" aria-hidden="true">
-          <path d="M0 0 L55 0 L102 70 L150 0 L500 0 L500 110 L0 110 Z" fill="var(--terra)"/>
-          <rect x="180" y="0" width="120" height="430" fill="var(--ink)"/>
-        </svg>
-        <span class="brand-txt">تمييز</span>
+    <div class="foot-top">
+      <a class="foot-word" href="#/" data-act="go" data-to="#/" aria-label="تمييز — الصفحة الرئيسية">
+        <svg viewBox="0 0 500 430" aria-hidden="true"><path d="M0 0 L55 0 L102 70 L150 0 L500 0 L500 110 L0 110 Z" fill="#F2542D"/><rect x="180" y="0" width="120" height="430" fill="#F6F1E9"/></svg>
+        <span>تمييز</span>
       </a>
-      <p class="foot-tag">بيميّز نوع غلطك، مش بس إنه غلط.</p>
+      <a class="foot-try" href="#/" data-act="try">جرّب تمييز</a>
     </div>
-    <div class="foot-col">
-      <span class="foot-h">الخصوصية</span>
-      <p class="foot-note">مفيش حسابات، ومفيش أسماء. المسألة وخطواتك بيتحلّلوا في المتصفح، والملف بيتحفظ على جهازك انت.</p>
+    <div class="foot-grid">
+      <nav class="foot-col" aria-labelledby="fh1">
+        <span class="foot-h" id="fh1">الأداة</span>
+        <ul>
+          <li><a href="#/" data-act="jump" data-id="how">إزاي بيشتغل</a></li>
+          <li><a href="#/" data-act="jump" data-id="types">أنواع الأخطاء</a></li>
+          <li><a href="#/" data-act="jump" data-id="privacy">الخصوصية</a></li>
+        </ul>
+      </nav>
+      <nav class="foot-col" aria-labelledby="fh2">
+        <span class="foot-h" id="fh2">للطلبة</span>
+        <ul>
+          <li><a href="#/" data-act="try">اكتب مسألة</a></li>
+          <li><a href="#/file" data-act="go" data-to="#/file">ملفك</a></li>
+          <li><a href="#/file" data-act="go" data-to="#/file">تصدير الورقة</a></li>
+        </ul>
+      </nav>
+      <nav class="foot-col" aria-labelledby="fh3">
+        <span class="foot-h" id="fh3">للمدرسين</span>
+        <ul>
+          <li><a href="#/file" data-act="go" data-to="#/file">ورقة المدرس</a></li>
+          <li><a href="#/" data-act="jump" data-id="faq">الأسئلة الشائعة</a></li>
+        </ul>
+      </nav>
+      <div class="foot-col priv">
+        <span class="foot-h">الخصوصية</span>
+        <p class="foot-note">المسألة وخطواتك بيتحلّلوا في المتصفح، والملف بيتحفظ على جهازك انت. مفيش حاجة بتتبعت لحد.</p>
+      </div>
     </div>
-    <div class="foot-col">
-      <span class="foot-h">عن الأداة</span>
-      <p class="foot-note">تمييز بيعرف أربع أنواع أخطاء بس: الإشارة، ترتيب العمليات، قراءة السؤال، والوحدات. لما الغلط مش من الأربعة، بيقول كده بدل ما يخمّن.</p>
+    <div class="foot-base">
+      <span>© <bdi dir="ltr" class="num">2026</bdi> تمييز</span>
+      <span class="zero">مفيش حسابات، مفيش أسماء</span>
+      <span><a href="#/" data-act="jump" data-id="privacy">الخصوصية</a><span class="sep" aria-hidden="true">·</span><a href="#/" data-act="jump" data-id="privacy">الشروط</a></span>
     </div>
-  </div>
-  <div class="foot-base">
-    <span>© <span class="num">2026</span> تمييز</span>
-    <span class="lat">Tamyiz · math mistake types</span>
   </div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=13"></script>
-<script src="js/app.js?v=13"></script>
-<script src="js/diagnose.js?v=13"></script>
-<script src="js/screens.js?v=13"></script>
-<script src="js/actions.js?v=13"></script>
+<script src="js/data.js?v=14"></script>
+<script src="js/app.js?v=14"></script>
+<script src="js/diagnose.js?v=14"></script>
+<script src="js/screens.js?v=14"></script>
+<script src="js/actions.js?v=14"></script>
 </body>
 </html>
