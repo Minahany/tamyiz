@@ -362,8 +362,12 @@ mark.hl{
 @media (max-width:900px){
   .hero{grid-template-columns:1fr;padding-top:24px}
   .preview{display:none}
-  .type-grid{grid-template-columns:1fr}
   .narrow{max-width:none}
+}
+/* tablet: one column, but held to a reading measure instead of stretched */
+@media (min-width:621px) and (max-width:900px){
+  .hero-copy,.howline,.types{max-width:620px;margin-inline:auto}
+  .hero-p{max-width:100%}
 }
 @media (max-width:620px){
   body{font-size:16.5px}
@@ -381,6 +385,7 @@ mark.hl{
   .tally-row{grid-template-columns:104px 1fr 28px;font-size:14px}
   .sheet-doc{padding:18px}
   .doc-h{flex-direction:column;gap:10px}
+  .type-grid{grid-template-columns:1fr}
   .levels{width:100%}
   .levels button{flex:1;padding:0 8px}
   .quote .qt{font-size:16.5px}
