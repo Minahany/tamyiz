@@ -2,225 +2,68 @@
 <html lang="ar" dir="rtl" data-theme="light" data-size="2" data-contrast="normal">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>تمييز · Tamyiz — غلطك نوع، مش «غلط»</title>
-<meta name="description" content="تمييز: أداة دراسة بتقرا خطوات حلّك، تسمّي نوع الغلط من قائمة منشورة، وتستشهد بالسطر اللي فيه الغلط من شغلك انت. عمرها ما بتقولك الإجابة النهائية.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>تمييز — غلطك نوع، مش «غلط»</title>
+<meta name="description" content="تمييز بيقرا خطوات حلّك، يسمّي نوع الغلط من أربع أنواع منشورة، ويستشهد بالسطر اللي فيه الغلط من شغلك انت. عمره ما بيديك الإجابة النهائية.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/fonts/fonts.css">
 <link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/mobile.css">
 </head>
 <body>
 
-<a class="skip" id="skip" href="#main">تخطّي للمحتوى</a>
+<a class="skip" href="#main">تخطّي للمحتوى</a>
 
-<!-- ============================================================ -->
-<!-- ONE NAVBAR — same on every screen, one row on desktop        -->
-<!-- ============================================================ -->
-<header class="nav" id="nav">
+<header class="nav">
   <div class="nav-in">
-    <a class="brand" href="#/" data-go="#/" aria-label="تمييز — الصفحة الرئيسية">
+    <a class="brand" href="#/" data-act="go" data-to="#/" aria-label="تمييز — الصفحة الرئيسية">
       <svg class="brand-mark" viewBox="0 0 500 430" aria-hidden="true">
         <path d="M0 0 L55 0 L102 70 L150 0 L500 0 L500 110 L0 110 Z" fill="var(--terra)"/>
         <rect x="180" y="0" width="120" height="430" fill="var(--ink)"/>
       </svg>
-      <span class="brand-txt"><span class="brand-ar">تمييز</span><span class="brand-en">Tamyiz</span></span>
+      <span class="brand-txt">تمييز</span>
     </a>
 
-    <nav class="nav-links" id="nav-links" aria-label="التنقل الرئيسي">
-      <a class="nav-link" href="#/" data-go="#/" data-nav="home">الرئيسية</a>
-      <a class="nav-link" href="#/solve/P1" data-go="#/solve/P1" data-nav="problem">المسألة</a>
-      <a class="nav-link" href="#/profile" data-go="#/profile" data-nav="profile">ملف الأخطاء</a>
-      <a class="nav-link" href="#/teacher" data-go="#/teacher" data-nav="teacher">للمدرسين</a>
+    <nav class="nav-links" aria-label="التنقل">
+      <a class="nav-link" href="#/file" data-nav="file">ملفي</a>
     </nav>
 
     <div class="nav-tools">
-      <div class="langtxt" role="group" aria-label="اللغة">
-        <button type="button" class="on" data-act="lang-ar" aria-pressed="true" title="عربي">ع</button>
-        <span class="lang-sep" aria-hidden="true">/</span>
-        <button type="button" data-act="lang-en" aria-pressed="false" title="English">EN</button>
-      </div>
       <button type="button" class="icon-btn" data-act="theme" title="الوضع الليلي" aria-label="تبديل الوضع الليلي" aria-pressed="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1111.2 3a6.6 6.6 0 009.8 9.8z"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1111.2 3a6.6 6.6 0 009.8 9.8z"/></svg>
       </button>
-      <a class="btn btn-primary nav-cta" href="#/solve/P1" data-act="new-problem">
-        <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        <span>مسألة جديدة</span>
-      </a>
-      <button type="button" class="nav-burger" id="nav-burger" data-act="menu-toggle" aria-expanded="false" aria-controls="nav-menu" aria-label="افتح القائمة">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      </button>
-    </div>
-  </div>
-
-  <!-- the mobile menu: a real panel, not squeezed links -->
-  <div class="nav-menu" id="nav-menu" hidden>
-    <nav class="menu-list" aria-label="التنقل الرئيسي — موبايل">
-      <a class="menu-link" href="#/" data-go="#/" data-nav="home">
-        <span>الرئيسية</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-      </a>
-      <a class="menu-link" href="#/solve/P1" data-go="#/solve/P1" data-nav="problem">
-        <span>المسألة</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-      </a>
-      <a class="menu-link" href="#/profile" data-go="#/profile" data-nav="profile">
-        <span>ملف الأخطاء</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-      </a>
-      <a class="menu-link" href="#/teacher" data-go="#/teacher" data-nav="teacher">
-        <span>للمدرسين</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-      </a>
-    </nav>
-    <div class="menu-foot">
-      <a class="btn btn-primary btn-block" href="#/solve/P1" data-act="new-problem">
-        <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        <span>مسألة جديدة</span>
-      </a>
-      <div class="menu-tools">
-        <div class="langtxt" role="group" aria-label="اللغة">
-          <button type="button" class="on" data-act="lang-ar" aria-pressed="true">ع</button>
-          <span class="lang-sep" aria-hidden="true">/</span>
-          <button type="button" data-act="lang-en" aria-pressed="false">EN</button>
-        </div>
-        <button type="button" class="icon-btn" data-act="theme" title="الوضع الليلي" aria-label="تبديل الوضع الليلي" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1111.2 3a6.6 6.6 0 009.8 9.8z"/></svg>
-        </button>
-      </div>
     </div>
   </div>
 </header>
-<button class="nav-scrim" id="nav-scrim" data-act="menu-close" aria-label="إغلاق القائمة" tabindex="-1" hidden></button>
 
-<!-- ============================================================ -->
-<!-- LANDING — the app opens here, there is no cover screen        -->
-<!-- ============================================================ -->
-<div id="landing-view">
+<main id="main" tabindex="-1"></main>
 
-<main id="main" tabindex="-1">
-
-<section class="hero2">
-  <div class="ask-col">
-    <div class="eyebrow">لطلبة إعدادي وثانوي</div>
-    <h1>غلطك مش «غلط».<br>غلطك نوع.</h1>
-    <p class="hero-p">اكتب المسألة وخطواتك زي ما حلتها على الورق. تمييز يقرا سطورك، يسمّي نوع الغلط من قائمة منشورة، ويستشهد بالسطر اللي فيه الغلط من شغلك انت.</p>
-
-    <div class="ask">
-      <label class="ask-label" for="landing-work">اكتب المسألة وخطواتك</label>
-      <textarea id="landing-work" rows="5" spellcheck="false"
-        placeholder="مثال:&#10;3(x − 4) = 2x − 5&#10;3x + 12 = 2x − 5"></textarea>
-      <div class="ex-chips" id="ex-chips">
-        <button type="button" class="ex-chip" data-act="ex-chip" data-pid="P1">3(x − 4) = 2x − 5</button>
-        <button type="button" class="ex-chip" data-act="ex-chip" data-pid="P3">8 ÷ 2 × (2 + 2)</button>
-        <button type="button" class="ex-chip" data-act="ex-chip" data-pid="P4">قطار سرعته 72 كم/س</button>
-      </div>
-      <button type="button" class="btn btn-primary btn-block btn-lg" data-act="landing-submit">
-        <span class="btn-txt">شوف نوع الغلط</span>
-      </button>
-      <div id="landing-error" hidden></div>
-      <p class="fineprint">عمر تمييز ما بيديك الإجابة النهائية.</p>
-    </div>
-
-    <nav class="jump" aria-label="اقرا أكتر">
-      <a href="#how" data-act="scroll" data-target="how">إزاي بيشتغل</a>
-      <span aria-hidden="true">·</span>
-      <a href="#types" data-act="scroll" data-target="types">قائمة الأخطاء</a>
-    </nav>
-  </div>
-
-  <div class="preview-col">
-    <!-- filled from the problem data by js/actions.js so it can never drift -->
-    <div class="preview" id="preview-card"></div>
-  </div>
-</section>
-
-<section class="tri" id="how">
-  <div class="col">
-    <div class="n">1</div>
-    <h3>اكتب سطورك</h3>
-    <p>سطر ورا سطر، زي الورقة. مش لازم توصل لإجابة نهائية.</p>
-  </div>
-  <div class="col">
-    <div class="n">2</div>
-    <h3>يسمّي النوع</h3>
-    <p>واحد من أربع أنواع منشورة، ومعاه السطر اللي اتبنى عليه الحكم.</p>
-  </div>
-  <div class="col">
-    <div class="n">3</div>
-    <h3>يشرح التصحيح</h3>
-    <p>على مستوى قراءتك: بسيط أو متوسط أو كامل — وتسيبك تكمل بنفسك.</p>
-  </div>
-</section>
-
-<section class="types" id="types">
-  <h2>أنواع الأخطاء</h2>
-  <div id="type-rows"><!-- filled from the data file --></div>
-</section>
-
-</main>
-</div><!-- /landing-view -->
-
-<!-- ============================================================ -->
-<!-- APP — every step, one page                                    -->
-<!-- ============================================================ -->
-<div id="app-view" hidden>
-  <div class="subbar" id="subbar"></div>
-  <main class="app-main" id="app-main" tabindex="-1"></main>
-</div>
-
-<!-- ============================================================ -->
-<!-- ONE FOOTER — on every screen                                  -->
-<!-- ============================================================ -->
-<footer class="foot" id="foot">
+<footer class="foot">
   <div class="foot-in">
     <div class="foot-brand">
-      <a class="brand brand-sm" href="#/" data-go="#/" aria-label="تمييز — الصفحة الرئيسية">
+      <a class="brand brand-sm" href="#/" data-act="go" data-to="#/" aria-label="تمييز — الصفحة الرئيسية">
         <svg class="brand-mark" viewBox="0 0 500 430" aria-hidden="true">
           <path d="M0 0 L55 0 L102 70 L150 0 L500 0 L500 110 L0 110 Z" fill="var(--terra)"/>
           <rect x="180" y="0" width="120" height="430" fill="var(--ink)"/>
         </svg>
-        <span class="brand-txt"><span class="brand-ar">تمييز</span></span>
+        <span class="brand-txt">تمييز</span>
       </a>
       <p class="foot-tag">بيميّز نوع غلطك، مش بس إنه غلط.</p>
     </div>
-
-    <nav class="foot-col" aria-label="روابط الموقع">
-      <span class="foot-h">الموقع</span>
-      <a href="#/" data-go="#/">الرئيسية</a>
-      <a href="#/solve/P1" data-go="#/solve/P1">المسألة</a>
-      <a href="#/profile" data-go="#/profile">ملف الأخطاء</a>
-      <a href="#/teacher" data-go="#/teacher">للمدرسين</a>
-    </nav>
-
-    <nav class="foot-col" aria-label="روابط إضافية">
-      <span class="foot-h">أكتر</span>
-      <a href="#/export" data-go="#/export">تصدير للمدرّس</a>
-      <a href="#how" data-act="scroll" data-target="how">إزاي بيشتغل</a>
-      <a href="#types" data-act="scroll" data-target="types">أنواع الأخطاء</a>
-    </nav>
-
     <div class="foot-col">
       <span class="foot-h">الخصوصية</span>
-      <p class="foot-note">مفيش حسابات · مفيش أسماء · الملف بيفضل على جهازك.</p>
+      <p class="foot-note">مفيش حسابات، ومفيش أسماء. المسألة وخطواتك بيتحلّلوا في المتصفح، والملف بيتحفظ على جهازك انت.</p>
+    </div>
+    <div class="foot-col">
+      <span class="foot-h">عن الأداة</span>
+      <p class="foot-note">تمييز بيعرف أربع أنواع أخطاء بس: الإشارة، ترتيب العمليات، قراءة السؤال، والوحدات. لما الغلط مش من الأربعة، بيقول كده بدل ما يخمّن.</p>
     </div>
   </div>
   <div class="foot-base">
-    <span>© <span class="num">2026</span> تمييز · مبني لطلبة مصر</span>
+    <span>© <span class="num">2026</span> تمييز</span>
     <span class="lat">Tamyiz · math mistake types</span>
   </div>
 </footer>
-
-<!-- accessibility drawer (same controls as the panel on the explain screen) -->
-<button class="scrim" id="scrim" data-act="drawer-close" aria-label="إغلاق" tabindex="-1" hidden></button>
-<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="أدوات الوصول" hidden>
-  <div class="drawer-head">
-    <span class="label">أدوات الوصول</span>
-    <button type="button" class="icon-btn" data-act="drawer-close" aria-label="إغلاق">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-  </div>
-  <div class="drawer-body" id="drawer-body"></div>
-</aside>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
