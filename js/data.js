@@ -54,6 +54,10 @@ window.TAMYIZ_DATA = {
     }
   ],
 
+  /* the engine keeps its own custom problems here (js/diagnose.js); the app
+     itself never reads this list, it exists so a saved session still restores */
+  problems: [],
+
   levels: [
     { id: 'simple', label: 'بسيط' },
     { id: 'medium', label: 'متوسط' },
