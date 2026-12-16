@@ -547,7 +547,7 @@
     var s1 = '<h1 class="x-title">ملفك</h1>' +
       '<p class="read-line">شخّصت <b class="num">' + T.total + '</b> ' + TZ.plural(T.total) + ' على الجهاز ده. ' +
         (topId ? 'الغلط اللي بيتكرر عندك <b>' + esc(labelOf(topId)) + '</b>، <span class="num">' + T.counts[topId] + '</span> من <span class="num">' + T.total + '</span>.' : 'كلها ماشية صح لحد دلوقتي.') + '</p>' +
-      '<div class="cells">' + cells + '</div>' + streak;
+      '<div class="cells" style="--cols:' + (four.length <= 6 ? four.length : Math.ceil(four.length / 2)) + '">' + cells + '</div>' + streak;
 
     var s2 = '<h2>آخر ' + (recs.length > 10 ? 'عشر' : 'المسائل') + (recs.length > 10 ? ' مسائل' : '') + '</h2>' +
       '<ul class="rec-list">' + last + '</ul>';
