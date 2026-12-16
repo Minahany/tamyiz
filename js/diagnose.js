@@ -56,6 +56,19 @@
   function rNum(a) { return a.n / a.d; }
   var ZERO = R(0), ONE = R(1);
 
+  /* A sentence with numbers inside it is built as a template so the English
+     copy can put the numbers where its own word order needs them. Outside the
+     browser (node tests) there is no translator and the Arabic comes back. */
+  function M(ar, vars) {
+    var T = (typeof global !== 'undefined' && global.TZ) || (typeof window !== 'undefined' && window.TZ);
+    if (T && T.tf) return T.tf(ar, vars || {});
+    return ar;
+  }
+  function MW(word) {
+    var T = (typeof global !== 'undefined' && global.TZ) || (typeof window !== 'undefined' && window.TZ);
+    return (T && T.t) ? T.t(word) : word;
+  }
+
   /* "12", "3.25", "0.5" -> rational. Exact: 3.25 is 13/4, never 3.2499. */
   function rFromDecimal(text) {
     var s = String(text).replace(/,/g, '');
@@ -112,7 +125,7 @@
      reaches the parser as "72       * 30" with the offsets untouched. */
   var UNIT_TABLE = [
     /* speed: length per time */
-    { re: /^(كم|كيلومتر|km|م|متر)\s*\/\s*(ساعة|ساعات|س|h|hour|hr|ثانية|ث|s|sec)$/i, dim: 'speed', num: 'length', den: 'time' },
+    { re: /^(كم|كيلومتر|km|م|متر|m|meter|metre|meters|metres)\s*\/\s*(ساعة|ساعات|س|h|hour|hr|hours|ثانية|ث|s|sec|second|seconds)$/i, dim: 'speed', num: 'length', den: 'time' },
     /* length */
     { re: /^(كيلومترات|كيلومتر|كم|km)$/i, dim: 'length', base: 'm', factor: 1000 },
     { re: /^(سنتيمتر|سم|cm)$/i, dim: 'length', base: 'm', factor: 0.01 },
@@ -177,8 +190,15 @@
       var unitText = norm.slice(j, k);
       var unit = lookupUnit(unitText);
       if (!unit) { i = j; continue; }
-      /* a single Latin letter is only a unit at the end of the line */
-      if (unitText.length === 1 && isLatin(unitText) && /\S/.test(norm.slice(k))) { i = j; continue; }
+      /* a single Latin letter is a unit when it stands alone ("3 m long"),
+         but not when it is glued to the number or followed by an operator,
+         where it is the variable m ("3m", "3 m × 4") */
+      if (unitText.length === 1 && isLatin(unitText)) {
+        var rest = norm.slice(k).replace(/^\s+/, '');
+        var glued = j === numEnd;
+        var operatorNext = rest.length > 0 && /^[+\-*/^)(]/.test(rest);
+        if (glued || operatorNext) { i = j; continue; }
+      }
       out.push({ value: value, unit: unit, numStart: start, numEnd: numEnd, unitStart: j, unitEnd: k, text: norm.slice(start, k) });
       i = k;
     }
@@ -601,9 +621,10 @@
             confidence: 0.92,
             span: [bad.start, bad.end],
             subtype: 'الزمن بالدقايق اتضرب في سرعة بالساعة',
-            note: 'السرعة محسوبة لكل ' + (rate.denFactor === 3600 ? 'ساعة' : 'ثانية') +
-                  '، والزمن اللي ضربته مكتوب بال' + (time.factor === 60 ? 'دقايق' : (time.factor === 3600 ? 'ساعات' : 'ثواني')) +
-                  '. لازم الزمن يتحول لنفس وحدة الزمن اللي في السرعة قبل الضرب، وإلا الناتج بيطلع بمعامل التحويل.'
+            note: M('السرعة محسوبة لكل {u}، والزمن اللي ضربته مكتوب بال{v}. لازم الزمن يتحول لنفس وحدة الزمن اللي في السرعة قبل الضرب، وإلا الناتج بيطلع بمعامل التحويل.', {
+              u: MW(rate.denFactor === 3600 ? 'ساعة' : 'ثانية'),
+              v: MW(time.factor === 60 ? 'دقايق' : (time.factor === 3600 ? 'ساعات' : 'ثواني'))
+            })
           });
           return;
         }
@@ -745,7 +766,10 @@
               lineIdx: lastIdx,
               span: [lastLine.sides[0].start, lastLine.sides[0].end],
               subtype: 'وقفت عند المتغير بدل الكمية المطلوبة',
-              note: 'السؤال طالب «' + target.text.trim() + '» وانت وقفت عند «' + lines[lastIdx].slice(lastLine.sides[0].start, lastLine.sides[0].end) + '». السؤال مش بيطلب قيمة المتغير لوحده.'
+              note: M('السؤال طالب «{want}» وانت وقفت عند «{got}». السؤال مش بيطلب قيمة المتغير لوحده.', {
+                want: target.text.trim(),
+                got: lines[lastIdx].slice(lastLine.sides[0].start, lastLine.sides[0].end)
+              })
             });
           }
         }
@@ -759,7 +783,7 @@
             lineIdx: lastIdx,
             span: [lastLine.sides[0].start, lastLine.sides[0].end],
             subtype: 'حليت في متغير تاني',
-            note: 'المسألة فيها «' + target.varName + '» وانت خلصت بـ«' + ansVars[0] + '». راجع انت بتجيب قيمة إيه.'
+            note: M('المسألة فيها «{a}» وانت خلصت بـ«{b}». راجع انت بتجيب قيمة إيه.', { a: target.varName, b: ansVars[0] })
           });
         }
       }
@@ -775,7 +799,7 @@
           lineIdx: lastIdx,
           span: [0, lastLine.label.length],
           subtype: 'جاوبت كمية تانية',
-          note: 'السؤال طالب ' + (DIM_LABEL[target.dim] || target.dim) + ' وانت كتبت ' + (DIM_LABEL[labelDim] || labelDim) + '.'
+          note: M('السؤال طالب {want} وانت كتبت {got}.', { want: (DIM_LABEL[target.dim] || target.dim), got: (DIM_LABEL[labelDim] || labelDim) })
         });
       }
     }
@@ -1255,10 +1279,10 @@
         result.span = result.lineText;
         result.spanStart = 0;
         result.spanEnd = result.lineText.length;
-        result.reason = 'السطر ' + result.line + ' مش ناتج عن السطر اللي قبله، ومش قادر أسمّي الغلط من الأربعة المنشورين: مفيش إشارة واحدة اتقلبت، ومفيش ترتيب تنفيذ بيعطي الناتج ده، ومفيش تحويل وحدة ناقص.';
+        result.reason = M('السطر {a} مش ناتج عن السطر اللي قبله، ومش قادر أسمّي الغلط من الأربعة المنشورين: مفيش إشارة واحدة اتقلبت، ومفيش ترتيب تنفيذ بيعطي الناتج ده، ومفيش تحويل وحدة ناقص.', { a: result.line });
       } else {
         result.reason = sawUnknown
-          ? 'الغلط في سطر ' + sawUnknown.line + '، ومش قادر أحدد نوعه من الأربعة: ' + sawUnknown.why + '.'
+          ? M('الغلط في سطر {a}، ومش قادر أحدد نوعه من الأربعة: {why}.', { a: sawUnknown.line, why: sawUnknown.why })
           : 'السطور مش كفاية للحكم.';
         if (sawUnknown) { result.line = sawUnknown.line; result.lineText = lines[sawUnknown.line - 1] || ''; }
       }
@@ -1303,7 +1327,7 @@
       var second = result.alternatives[0];
       if (second.confidence >= chosen.confidence - 0.12) {
         result.clarify = {
-          question: 'في السطر ' + result.line + '، إيه اللي حصل بالظبط؟',
+          question: M('في السطر {a}، إيه اللي حصل بالظبط؟', { a: result.line }),
           option_1: { text: 'إشارة أو حد اتكتب غلط', type: TYPE_LABEL[chosen.typeId] || chosen.typeId },
           option_2: { text: 'العملية اتنفذت بترتيب تاني', type: TYPE_LABEL[second.typeId] || second.typeId },
           note: 'الاحتمالين قريبين من بعض، وإجابتك بتفرّق بينهم.'

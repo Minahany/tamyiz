@@ -231,10 +231,10 @@
     if (!rec || !rec.prev) return '';
     var p = rec.prev, msg, cls = '';
     if (dx.status === 'correct') { msg = 'اتصلّح. كل السطور ماشية صح دلوقتي.'; cls = ' good'; }
-    else if (dx.status === 'mistake' && dx.line > p.line) { msg = 'السطر ' + p.line + ' اتصلّح. الغلط اللي بعده في السطر ' + dx.line + '.'; cls = ' good'; }
+    else if (dx.status === 'mistake' && dx.line > p.line) { msg = TZ.tf('السطر {a} اتصلّح. الغلط اللي بعده في السطر {b}.', { a: p.line, b: dx.line }); cls = ' good'; }
     else if (dx.status === 'mistake' && dx.line === p.line) {
       var same = dx.typeId === p.typeId;
-      msg = 'السطر ' + p.line + ' لسه فيه غلط' + (same ? ' من نفس النوع.' : '، بس نوعه اتغيّر: ' + labelOf(dx.typeId) + '.');
+      msg = TZ.tf('السطر {a} لسه فيه غلط', { a: p.line }) + (same ? TZ.t(' من نفس النوع.') : TZ.t('، بس نوعه اتغيّر: ') + labelOf(dx.typeId) + '.');
     } else { msg = 'جرّبت تصلّح، وده التشخيص الجديد.'; }
     return '<div class="fixed-note' + cls + '" role="status"><span class="micro">محاولة تصليح</span><span>' + esc(msg) + '</span></div>';
   }
@@ -284,7 +284,7 @@
     var title = isCorrect ? 'مفيش غلط' : (isMistake && t ? t.label : 'مش قادر أسمّي النوع');
     var eyebrow = isCorrect
       ? 'قريت ' + dx.lines.length + ' ' + (dx.lines.length === 1 ? 'سطر' : 'أسطر') + ' وكلها ماشية صح'
-      : (isMistake ? 'الغلط في السطر ' + dx.line + ' من ' + dx.lines.length : 'وقفت عند السطر ' + (dx.line || '') );
+      : (isMistake ? TZ.tf('الغلط في السطر {a} من {b}', { a: dx.line, b: dx.lines.length }) : TZ.tf('وقفت عند السطر {a}', { a: dx.line || '' }) );
 
     var note = isMistake ? (tid === dx.typeId ? dx.note : (t ? t.definition : '')) : dx.reason;
     var plain = isMistake ? (t && t.plain ? t.plain : '') :
@@ -351,9 +351,9 @@
     if (dx.status === 'mistake') {
       if (level === 'simple') {
         var short = t ? t.short : '';
-        var where = ' في السطر ' + dx.line;
-        var what = dx.span ? ' — الحتة اللي اتغيرت «' + dx.span + '»' : '';
-        blocks.push({ h: 'اللي حصل', body: (short + where + what + '.').trim() });
+        blocks.push({ h: 'اللي حصل', body: dx.span
+          ? TZ.tf('{short} في السطر {n} — الحتة اللي اتغيرت «{span}».', { short: short, n: dx.line, span: dx.span })
+          : TZ.tf('{short} في السطر {n}.', { short: short, n: dx.line }) });
         blocks.push({ h: 'القاعدة', body: t ? t.rule : '', rule: true });
       } else {
         blocks.push({ h: 'اللي حصل', body: dx.note });
@@ -389,7 +389,7 @@
 
     var anchor = '';
     if (isMistake && dx.lineText) {
-      anchor = '<div class="anchor"><span class="micro">السطر ' + dx.line + '</span>' +
+      anchor = '<div class="anchor"><span class="micro">' + esc(TZ.tf('السطر {a}', { a: dx.line })) + '</span>' +
         '<span class="at" dir="' + (TZ.hasAr(dx.lineText) ? 'rtl' : 'ltr') + '">' + markedLine(dx.lineText, dx.spanStart, dx.spanEnd) + '</span></div>';
     }
 
@@ -449,12 +449,12 @@
             }).join('') + '</div>' +
             '<p class="ask-a" id="ask-a" aria-live="polite"></p>' +
           '</div>' +
-          '<button type="button" class="askbar-btn" data-act="ask-open" aria-expanded="false"><span>اسأل عن السطر ' + dx.line + '</span>' +
+          '<button type="button" class="askbar-btn" data-act="ask-open" aria-expanded="false"><span>' + esc(TZ.tf('اسأل عن السطر {a}', { a: dx.line })) + '</span>' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>' +
         '</div>' : '';
 
     var body =
-      '<div class="eyebrow">' + (isMistake ? 'السطر ' + dx.line + ' · ' + esc(dx.subtype || (t ? t.short : '')) : 'تمييز') + '</div>' +
+      '<div class="eyebrow">' + (isMistake ? esc(TZ.tf('السطر {a} · {b}', { a: dx.line, b: TZ.t(dx.subtype || (t ? t.short : '')) })) : esc(TZ.t('تمييز'))) + '</div>' +
       '<h1 class="x-title">' + esc(title) + '</h1>' +
       seg('seg-top') +
       '<ol class="steps">' + steps + '</ol>' +
@@ -477,7 +477,7 @@
   /* ---------- 4. file ---------- */
 
   function fmtDate(ts) {
-    try { return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(new Date(ts)); }
+    try { return new Intl.DateTimeFormat(TZ.isEn && TZ.isEn() ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'long' }).format(new Date(ts)); }
     catch (e) { return ''; }
   }
 
@@ -545,11 +545,16 @@
     var streak = st >= 2 ? '<p class="streak"><span class="dot" aria-hidden="true"></span>' + st + ' أيام ورا بعض بتتمرّن.</p>' : '';
 
     var s1 = '<h1 class="x-title">ملفك</h1>' +
-      '<p class="read-line">شخّصت <b class="num">' + T.total + '</b> ' + TZ.plural(T.total) + ' على الجهاز ده. ' +
-        (topId ? 'الغلط اللي بيتكرر عندك <b>' + esc(labelOf(topId)) + '</b>، <span class="num">' + T.counts[topId] + '</span> من <span class="num">' + T.total + '</span>.' : 'كلها ماشية صح لحد دلوقتي.') + '</p>' +
+      '<p class="read-line">' + TZ.tf('شخّصت {n} {p} على الجهاز ده. الغلط اللي بيتكرر عندك {top}، {a} من {b}.', {
+        n: '<b class="num">' + T.total + '</b>',
+        p: TZ.plural(T.total),
+        top: '<b>' + esc(labelOf(topId || 'ok')) + '</b>',
+        a: '<span class="num">' + (T.counts[topId] || 0) + '</span>',
+        b: '<span class="num">' + T.total + '</span>'
+      }) + '</p>' +
       '<div class="cells" style="--cols:' + (four.length <= 6 ? four.length : Math.ceil(four.length / 2)) + '">' + cells + '</div>' + streak;
 
-    var s2 = '<h2>آخر ' + (recs.length > 10 ? 'عشر' : 'المسائل') + (recs.length > 10 ? ' مسائل' : '') + '</h2>' +
+    var s2 = '<h2>' + (recs.length > 10 ? esc(TZ.tf('آخر {n} مسائل', { n: '10' })) : esc(TZ.t('آخر المسائل'))) + '</h2>' +
       '<ul class="rec-list">' + last + '</ul>';
 
     var s3 = '<h2>اللي المدرّس هيشوفه</h2>' +
@@ -634,7 +639,7 @@
         '<button type="button" class="btn btn-ghost btn-sm" data-act="practice-go" data-p="' + esc(p) + '"><span>جرّب</span></button></li>';
     }).join('');
     return subbar('تمارين', '#/') + '<div class="wrap">' + sec('05', 'تمارين',
-      '<div class="eyebrow">' + esc(t.label) + '</div><h1 class="x-title">تلات مسائل على نوع غلطك</h1>' +
+      '<h1 class="x-title">تلات مسائل على نوع غلطك</h1>' +
       '<p class="lede">' + esc(t.avoid) + '</p><ol class="pr-list">' + items + '</ol>' +
       '<div class="cta-row"><button type="button" class="btn btn-quiet" data-act="go" data-to="#/practice/' + esc(typeId) + '" >مسائل تانية</button></div>',
       '', '<span class="rot">' + esc(t.label) + '</span>') + '</div>';
@@ -703,7 +708,7 @@
   var focusIdx = 0;
 
   function afterRender(r) {
-    document.title = TITLES[r.screen] || TITLES.entry;
+    document.title = (window.TZ.t ? window.TZ.t(TITLES[r.screen] || TITLES.entry) : (TITLES[r.screen] || TITLES.entry));
     TZ.syncToggles();
     if (r.screen === 'entry') {
       var ta = document.getElementById('work');

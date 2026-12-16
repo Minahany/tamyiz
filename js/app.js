@@ -113,6 +113,7 @@
   /* Arabic counts: 1 مسألة · 2 مسألتين · 3..10 مسائل · 11+ مسألة */
   function plural(n) {
     n = Number(n) || 0;
+    if (window.TZ && TZ.isEn && TZ.isEn()) return n === 1 ? 'problem' : 'problems';
     if (n === 1) return 'مسألة';
     if (n === 2) return 'مسألتين';
     if (n >= 3 && n <= 10) return 'مسائل';
@@ -208,6 +209,7 @@
     var main = $('#main');
     if (!main) return;
     main.innerHTML = window.TZ.screens[r.screen](r.id);
+    if (window.TZ.applyLang) window.TZ.applyLang(main);
 
     var key = r.screen + '/' + (r.id || '');
     if (force || key !== lastKey) {

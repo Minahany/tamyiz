@@ -85,9 +85,9 @@
       var rec = TZ.addRecord(q, w);
       rec.typeId = (dx && dx.typeId) ? dx.typeId : (dx && dx.status === 'correct' ? 'ok' : 'none');
       var t = TZ.typeDef(rec.typeId), v;
-      if (dx.status === 'mistake') v = 'السطر ' + dx.line + ': ' + (t ? t.label : 'غلط');
-      else if (dx.status === 'correct') v = 'مفيش غلط';
-      else v = 'مش قادر أسمّي النوع';
+      if (dx.status === 'mistake') v = TZ.tf('السطر {a}: {b}', { a: dx.line, b: (t ? t.label : TZ.t('غلط')) });
+      else if (dx.status === 'correct') v = TZ.t('مفيش غلط');
+      else v = TZ.t('مش قادر أسمّي النوع');
       return { id: rec.id, q: q, verdict: v };
     });
     TZ.save();
@@ -203,6 +203,7 @@
         break;
       }
 
+      case 'lang': if (TZ.lang) TZ.lang.toggle(); break;
       case 'theme': TZ.toggleTheme(); break;
       case 'size': TZ.setSize(el.getAttribute('data-size')); break;
       case 'contrast': TZ.toggleContrast(); break;
