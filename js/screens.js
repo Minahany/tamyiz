@@ -117,128 +117,123 @@
 
   /* ---------- 1. entry ---------- */
 
-  /* the numbers down the side of the box: it reads as a page of working
-     rather than as a form field */
-  function gutterHTML(n) {
+  var ROW = 44;                 /* one ruled line, px: the sheet and its numbers share it */
+  var MIN_ROWS = 5, MAX_ROWS = 12;
+
+  function rawLines(v) { return String(v || '').split('\n').length; }
+
+  /* the numbers down the margin rail: one per ruled line, the first is the problem */
+  function gutterHTML(n, active) {
     var out = '';
-    for (var i = 1; i <= n; i++) out += '<span>' + i + '</span>';
+    for (var i = 1; i <= n; i++) {
+      out += '<div class="gr' + (i - 1 === active ? ' on' : '') + '">' +
+        '<span class="n">' + i + '</span>' +
+        '<span class="l">' + (i === 1 ? 'المسألة' : 'خطوة') + '</span></div>';
+    }
     return out;
   }
 
+  function caretLine(ta) {
+    return ta.value.slice(0, ta.selectionStart || 0).split('\n').length - 1;
+  }
+
+  /* the sheet grows by a line, the active number turns accent, the caret line is banded */
   function paintGutter() {
     var ta = document.getElementById('work');
     var g = document.getElementById('gutter');
     if (!ta || !g) return;
-    var n = Math.max(1, TZ.linesOf(ta.value).length);
-    if (g.childElementCount !== n) g.innerHTML = gutterHTML(n);
-    /* the sheet grows with what's written in it, up to a limit */
-    if (ta.value) {
-      ta.style.height = 'auto';
-      ta.style.height = Math.min(360, Math.max(134, ta.scrollHeight)) + 'px';
-    } else {
-      ta.style.height = '';
-    }
-    /* scroll the numbers with the text when the box scrolls */
-    g.style.transform = 'translateY(' + (-ta.scrollTop) + 'px)';
+    var raw = rawLines(ta.value);
+    var rows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, raw + 1));
+    ta.style.height = (rows * ROW) + 'px';
+    var total = Math.max(rows, raw + 1);
+    var act = caretLine(ta);
+    var inner = document.getElementById('gutter-in');
+    if (inner.childElementCount !== total) inner.innerHTML = gutterHTML(total, act);
+    else Array.prototype.forEach.call(inner.children, function (el, i) { el.classList.toggle('on', i === act); });
+    g.style.height = (rows * ROW + 12) + 'px';
+    inner.style.transform = 'translateY(' + (-ta.scrollTop) + 'px)';
+    var band = document.getElementById('band');
+    if (band) band.style.transform = 'translateY(' + (act * ROW - ta.scrollTop) + 'px)';
   }
 
-  function entry() {
-    var chips = D.examples.map(function (x) {
+  function exampleChips() {
+    return D.examples.map(function (x) {
       return '<button type="button" class="chip" data-act="example" data-ex="' + x.id + '">' +
         '<span class="' + (TZ.hasAr(x.chip) ? '' : 'math') + '">' + esc(x.chip) + '</span>' +
       '</button>';
     }).join('');
+  }
 
-    var how = '<div class="howline">' +
-      '<span class="hstep"><b>1</b> اكتب سطورك</span>' +
-      '<span class="hsep" aria-hidden="true">←</span>' +
-      '<span class="hstep"><b>2</b> يسمّي النوع</span>' +
-      '<span class="hsep" aria-hidden="true">←</span>' +
-      '<span class="hstep"><b>3</b> يشرح التصحيح</span>' +
-    '</div>';
-
+  function entry() {
     var types = D.taxonomy.filter(function (t) { return t.id !== 'none'; }).map(function (t) {
-      return '<div class="type-card card">' +
-        '<span class="type-badge">' + esc(t.glyph) + '</span>' +
+      return '<div class="type-row">' +
+        '<span class="type-glyph" aria-hidden="true">' + esc(t.glyph) + '</span>' +
         '<div><h3>' + esc(t.label) + '</h3><p>' + esc(t.definition) + '</p></div>' +
       '</div>';
     }).join('');
 
+    var sec = function (id, n, label, body, cls) {
+      return '<section class="sec ' + (cls || '') + '" id="' + id + '">' +
+        '<div class="rail"><span class="mk">' + n + '</span><span class="mk-l">' + label + '</span></div>' +
+        '<div class="sec-body">' + body + '</div></section>';
+    };
+
     return '<div class="wrap">' +
-      '<section class="hero">' +
-        '<div class="hero-copy">' +
-          '<div class="eyebrow">أداة للطلبة · مش آلة حل</div>' +
-          '<h1>غلطك مش «غلط».<br>غلطك نوع.</h1>' +
-          '<p class="hero-p">اكتب المسألة وخطواتك زي ما كتبتهم على الورق. تمييز بيقرا سطورك، يسمّي نوع الغلط، ويستشهد بالسطر من شغلك انت.</p>' +
-          '<div class="ask">' +
-            '<div class="field">' +
-              '<label class="sr-only" for="work">المسألة وخطواتك</label>' +
-              '<div class="editor">' +
-                '<div class="gutter" id="gutter" aria-hidden="true">' + gutterHTML(1) + '</div>' +
-                '<textarea id="work" dir="auto" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
-                  'placeholder="اكتب المسألة في أول سطر، وبعدها كل خطوة في سطر.&#10;3(x − 4) = 2x − 5"></textarea>' +
-              '</div>' +
-            '</div>' +
-            '<div class="field-note"><span>أول سطر: المسألة · اللي بعده: خطواتك</span><span id="ln-count" class="num">0 سطر</span></div>' +
-            '<div id="work-err" class="err" hidden></div>' +
-            '<button type="button" class="btn btn-primary btn-block btn-lg" data-act="diagnose">' +
-              '<span>شوف نوع الغلط</span>' + ICON_ARROW +
-            '</button>' +
-            '<p class="fineprint">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>' +
-              'عمر تمييز ما بيديك الإجابة النهائية.' +
-            '</p>' +
-          '</div>' +
-          '<div class="ex">' +
-            '<div class="ex-h">مش عارف تبدأ منين؟ جرّب مثال</div>' +
-            '<div class="ex-row">' + chips + '</div>' +
+      sec('write', '01', 'اكتب',
+        '<h1>غلطك مش «غلط».<br>غلطك نوع.</h1>' +
+        '<p class="hero-p">اكتب المسألة وخطواتك زي ما كتبتهم على الورق. تمييز بيقرا سطورك، يسمّي نوع الغلط، ويستشهد بالسطر من شغلك انت.</p>' +
+        '<div class="ex"><span class="ex-h">أمثلة</span>' + exampleChips() + '</div>',
+        'hero') +
+    '</div>' +
+
+    '<div class="sheet-sec"><div class="wrap">' +
+      '<div class="field">' +
+        '<div class="editor" id="editor">' +
+          '<div class="gutter" id="gutter" aria-hidden="true"><div id="gutter-in">' + gutterHTML(MIN_ROWS, 0) + '</div></div>' +
+          '<div class="pad">' +
+            '<div class="band" id="band" aria-hidden="true"></div>' +
+            '<label class="sr-only" for="work">المسألة وخطواتك</label>' +
+            '<textarea id="work" dir="auto" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
+              'placeholder="اكتب المسألة في أول سطر&#10;وكل خطوة من حلّك في سطر"></textarea>' +
           '</div>' +
         '</div>' +
-        previewCard() +
-      '</section>' +
+      '</div>' +
+      '<div class="editor-foot"><div class="rail-cell"></div><div class="ef">' +
+        '<div id="work-err" class="err" hidden></div>' +
+        '<button type="button" class="btn btn-primary btn-lg" data-act="diagnose"><span>شوف نوع الغلط</span>' + ICON_ARROW + '</button>' +
+        '<span class="fineprint">عمر تمييز ما بيديك الإجابة النهائية.</span>' +
+      '</div></div>' +
+    '</div></div>' +
 
-      how +
-
-      '<section class="types">' +
+    '<div class="wrap">' +
+      sec('how', '02', 'إزاي بيشتغل',
+        '<h2>ثلاث خطوات، من غير حسابات</h2>' +
+        '<div class="how">' +
+          '<div><b>01</b><p>اكتب سطورك</p></div>' +
+          '<div><b>02</b><p>يسمّي النوع</p></div>' +
+          '<div><b>03</b><p>يشرح التصحيح</p></div>' +
+        '</div>') +
+      sec('types', '03', 'أنواع الأخطاء',
         '<h2>أنواع الأخطاء الأربعة</h2>' +
-        '<p class="lede">دي القائمة اللي تمييز بيعرفها. لو الغلط مش من الأربعة، بيقولك كده — مش بيخمّن.</p>' +
-        '<div class="type-grid">' + types + '</div>' +
-      '</section>' +
+        '<p class="lede">دي القائمة اللي تمييز بيعرفها. لو الغلط مش من الأربعة، بيقولك كده، مش بيخمّن.</p>' +
+        '<div class="types-list">' + types + '</div>') +
+      sec('privacy', '04', 'الخصوصية والشروط',
+        '<h2>الخصوصية والشروط</h2>' +
+        '<div class="prose">' +
+          '<h3>الخصوصية</h3>' +
+          '<p>مفيش حسابات ومفيش أسماء. المسألة وخطواتك بيتحلّلوا في المتصفح بتاعك، والملف بيتحفظ على جهازك انت. مفيش حاجة بتتبعت لحد.</p>' +
+          '<h3>الشروط</h3>' +
+          '<p>تمييز أداة تعليمية. بتسمّي نوع الغلط وبتشرحه، لكنها مش بديل عن مدرّسك، وممكن تغلط. لو التشخيص مش مقنع، اسأل مدرّسك.</p>' +
+        '</div>') +
+      sec('faq', '05', 'أسئلة شائعة',
+        '<h2>أسئلة شائعة</h2>' +
+        '<div class="faq">' +
+          '<details><summary>هل تمييز بيحل المسألة؟</summary><p>لأ. عمره ما بيعرض الإجابة النهائية. بيقولك نوع الغلط وبيسيبك تكمّل.</p></details>' +
+          '<details><summary>لو الغلط مش من الأنواع الأربعة؟</summary><p>بيقولك كده بدل ما يخمّن. القائمة منشورة، وبتتوسّع مع الوقت.</p></details>' +
+          '<details><summary>الملف بيتحفظ فين؟</summary><p>على جهازك، جوه المتصفح. لو مسحت بيانات المتصفح الملف بيتمسح.</p></details>' +
+          '<details><summary>المدرّس بيشوف إيه؟</summary><p>أنواع الأخطاء وعددها، من غير اسمك ومن غير نص المسائل. وانت اللي بتقرّر تبعته ولا لأ.</p></details>' +
+        '</div>') +
     '</div>';
-  }
-
-  /* A real diagnosis, run on load, shown small: it shows what the product
-     does before the student types anything, and if the engine ever breaks
-     the front page breaks with it instead of lying. */
-  function previewCard() {
-    var ex = D.examples[0];
-    if (!ex || !window.TZ.Diagnose) return '';
-    var dx;
-    try { dx = window.TZ.Diagnose.diagnose({ problem: ex.question, working: ex.working }); }
-    catch (e) { return ''; }
-    if (!dx || dx.status !== 'mistake') return '';
-    var t = TZ.typeDef(dx.typeId);
-    return '<aside class="preview card" aria-hidden="true">' +
-      '<div class="preview-h"><span class="eyebrow">مثال</span><span class="tag">السطر ' + dx.line + '</span></div>' +
-      '<div class="verdict-top">' +
-        '<span class="type-badge">' + esc(t ? t.glyph : '·') + '</span>' +
-        '<div><div class="verdict-type" style="font-size:24px">' + esc(t ? t.label : '') + '</div></div>' +
-      '</div>' +
-      '<div class="sheet" style="margin-top:16px">' +
-        '<ol class="lines">' +
-          '<li class="line is-q"><span class="ln">—</span><div class="lc" dir="ltr">' + TZ.lineHTML(ex.question) + '</div></li>' +
-          dx.lines.map(function (t2, i) {
-            var isFault = (i + 1) === dx.line;
-            return '<li class="line' + (isFault ? ' is-fault' : '') + '">' +
-              '<span class="ln">' + (i + 1) + '</span>' +
-              '<div class="lc" dir="' + (TZ.hasAr(t2) ? 'rtl' : 'ltr') + '">' +
-                (isFault ? markedLine(t2, dx.spanStart, dx.spanEnd) : TZ.lineHTML(t2)) +
-              '</div></li>';
-          }).join('') +
-        '</ol>' +
-      '</div>' +
-      '<p class="preview-fine">ده تشخيص حقيقي للسطور دي. اضغط على المثال اللي تحت وشوف بنفسك.</p>' +
-    '</aside>';
   }
 
   /* ---------- 2. diagnosis ---------- */
@@ -680,8 +675,11 @@
         ta.focus();
         ta.setSelectionRange(ta.value.length, ta.value.length);
       }
+      document.body.toggleAttribute('data-quiet', !(ta && ta.value));
       updateCount();
-      paintGutter();
+      if (TZ.S.pendingJump) { var j = document.getElementById(TZ.S.pendingJump); TZ.S.pendingJump = null; if (j) setTimeout(function(){ j.scrollIntoView({block:'start'}); }, 0); }
+    } else {
+      document.body.removeAttribute('data-quiet');
     }
     if (r.screen === 'explain') {
       focusIdx = 0;
@@ -691,10 +689,7 @@
 
   function updateCount() {
     var ta = document.getElementById('work');
-    var el = document.getElementById('ln-count');
-    if (!ta || !el) return;
-    var n = TZ.linesOf(ta.value).length;
-    el.textContent = n + ' ' + (n === 1 ? 'سطر' : 'أسطر');
+    if (!ta) return;
     paintGutter();
   }
 

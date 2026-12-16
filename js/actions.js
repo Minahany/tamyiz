@@ -119,6 +119,22 @@
         example(el.getAttribute('data-ex'));
         break;
 
+      case 'jump': {
+        e.preventDefault();
+        var id = el.getAttribute('data-id');
+        if (TZ.S.view.screen === 'entry') {
+          var t = document.getElementById(id); if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        } else { TZ.S.pendingJump = id; TZ.go('#/'); }
+        break;
+      }
+
+      case 'try': {
+        e.preventDefault();
+        var go2 = function () { var w = $('#work'); if (w) { window.scrollTo({ top: 0, behavior: 'smooth' }); w.focus({ preventScroll: true }); } };
+        if (TZ.S.view.screen === 'entry') go2(); else { TZ.go('#/'); setTimeout(go2, 60); }
+        break;
+      }
+
       case 'theme': TZ.toggleTheme(); break;
       case 'size': TZ.setSize(el.getAttribute('data-size')); break;
       case 'contrast': TZ.toggleContrast(); break;
@@ -180,6 +196,7 @@
 
   document.addEventListener('input', function (e) {
     if (e.target && e.target.id === 'work') {
+      document.body.removeAttribute('data-quiet');
       TZ.updateCount();
       var err = $('#work-err');
       if (err && !err.hidden) showErr('');
@@ -189,6 +206,10 @@
   document.addEventListener('scroll', function (e) {
     if (e.target && e.target.id === 'work') TZ.paintGutter();
   }, true);
+
+  document.addEventListener('selectionchange', function () {
+    if (document.activeElement && document.activeElement.id === 'work') TZ.paintGutter();
+  });
 
   document.addEventListener('keydown', function (e) {
     if (e.target && e.target.id === 'work' && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
