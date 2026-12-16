@@ -151,15 +151,26 @@ h1,h2,h3{line-height:1.25;font-weight:600;letter-spacing:-.01em}
 .hero-p{margin-top:16px;font-size:17.5px;color:var(--muted);max-width:44ch}
 .ask{margin-top:26px}
 .field{position:relative}
-.field textarea{
-  display:block;width:100%;min-height:172px;resize:vertical;
-  padding:16px 18px;border-radius:var(--r-input);
-  border:1px solid var(--sand-2);background:var(--surface);
-  font-family:var(--sans);font-size:17px;line-height:2;
+/* the box is a page of working: numbers down the side, ruled edge, no chrome */
+.editor{
+  display:flex;align-items:stretch;overflow:hidden;
+  border:1px solid var(--sand-2);border-radius:var(--r-input);background:var(--surface);
   transition:border-color .15s,box-shadow .15s;
 }
+.editor:focus-within{border-color:var(--terra);box-shadow:0 0 0 3px rgba(242,84,45,.16)}
+.gutter{
+  flex:0 0 auto;width:44px;padding:14px 0;overflow:hidden;
+  background:var(--wash);border-inline-end:1px solid var(--sand);
+  color:var(--muted-2);font-family:var(--sans);font-size:12.5px;line-height:34px;
+  text-align:center;font-variant-numeric:tabular-nums;user-select:none;
+}
+.gutter span{display:block}
+.field textarea{
+  display:block;flex:1 1 auto;width:100%;min-height:172px;resize:vertical;
+  padding:14px 16px;border:0;background:transparent;outline:none;
+  font-family:var(--sans);font-size:17px;line-height:34px;
+}
 .field textarea::placeholder{color:var(--muted-2);opacity:1}
-.field textarea:focus{outline:none;border-color:var(--terra);box-shadow:0 0 0 3px rgba(242,84,45,.16)}
 .field-note{display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:13px;color:var(--muted-2)}
 .ask .btn{margin-top:16px}
 .fineprint{margin-top:12px;font-size:13.5px;color:var(--muted-2);display:flex;align-items:center;gap:8px}
@@ -377,10 +388,13 @@ mark.hl{
   .wrap,.sub-in{padding:0 16px}
   .hero h1{font-size:clamp(30px,8.6vw,40px)}
   .hero-p{font-size:16.5px}
-  .field textarea{min-height:150px;font-size:16px;line-height:1.95}
+  .field textarea{min-height:150px;font-size:16px;line-height:31px}
+  .gutter{width:38px;line-height:31px;padding:12px 0}
+  .field textarea{padding:12px 14px}
   .line{grid-template-columns:30px 1fr;padding:12px 14px}
   .lc{font-size:16px}
-  .cta-row .btn{flex:1 1 100%}
+  .cta-row .btn{flex:1 1 0;min-width:0}
+  .cta-row .btn-primary{flex:1 1 100%}
   .cta-row{gap:10px}
   .tally-row{grid-template-columns:104px 1fr 28px;font-size:14px}
   .sheet-doc{padding:18px}
