@@ -122,6 +122,10 @@
     { re: /^(ساعة|ساعات|س|h|hour|hr|hrs)$/i, dim: 'time', base: 's', factor: 3600 },
     { re: /^(دقيقة|دقايق|دقائق|د|min|mins|minute|minutes)$/i, dim: 'time', base: 's', factor: 60 },
     { re: /^(ثانية|ثواني|ث|s|sec|secs|second|seconds)$/i, dim: 'time', base: 's', factor: 1 },
+    /* area: the squared unit an area answer is written in */
+    { re: /^(كم|كيلومتر)\s*(مربع|²|2)$/i, dim: 'area', base: 'm2', factor: 1000000 },
+    { re: /^(متر|م)\s*(مربع|²|2)$/i, dim: 'area', base: 'm2', factor: 1 },
+    { re: /^(سنتيمتر|سم|cm)\s*(مربع|²|2)$/i, dim: 'area', base: 'm2', factor: 0.0001 },
     /* mass */
     { re: /^(كيلوجرام|كجم|kg)$/i, dim: 'mass', base: 'g', factor: 1000 },
     { re: /^(جرام|جم|g)$/i, dim: 'mass', base: 'g', factor: 1 },
@@ -691,6 +695,22 @@
     return out;
   }
 
+  /* "30 دقيقة = 0.5 ساعة" is a unit conversion, not an equation to solve:
+     the two sides are the same kind of quantity in different units, so their
+     numbers only agree after the conversion. Reading it as 30 = 0.5 would
+     blame a student for a correct line. */
+  function isConversionLine(line) {
+    if (!line || line.kind !== 'equation') return false;
+    var qs = line.quantities || [];
+    if (qs.length < 2) return false;
+    var a = qs[0].unit, b = qs[1].unit;
+    if (!a || !b || a.dim !== b.dim) return false;
+    if (a.factor === b.factor && a.denFactor === b.denFactor) return false;
+    if (Object.keys(variablesIn(line.sides[0])).length) return false;
+    if (Object.keys(variablesIn(line.sides[1])).length) return false;
+    return true;
+  }
+
   function misreadCandidates(question, parsed, lines) {
     var out = [];
     if (!lines.length) return out;
@@ -713,7 +733,12 @@
         var lf = formOf(lastLine.sides[0]);
         if (lf.ok && lf.deg === 1) {
           var lvars = Object.keys(variablesIn(lastLine.sides[0]));
-          if (lvars.length === 1 && tvars.indexOf(lvars[0]) >= 0) {
+          /* if the last line answers the quantity that was asked for, it is
+             the right answer, not a stop at the variable: "4x = 36" answers
+             "أوجد 4x", and only a bare "x = 9" is the misread */
+          var lhsText = lines[lastIdx].slice(lastLine.sides[0].start, lastLine.sides[0].end).replace(/\s+/g, '');
+          var wantText = String(target.text || '').replace(/\s+/g, '');
+          if (lvars.length === 1 && tvars.indexOf(lvars[0]) >= 0 && lhsText !== wantText) {
             out.push({
               typeId: 'misread-question',
               confidence: 0.72,
@@ -1123,7 +1148,10 @@
     /* a word problem is readable enough to check units against, even though
        its maths is in prose */
     var questionHasQuantities = !!question && findQuantities(normalize(question)).length > 0;
-    var questionReadable = !question || startable || questionHasQuantities;
+    /* a question it can pull a target out of ("أوجد 2x لو 3x = 12") is
+       readable enough to hold the answer against, even though the whole
+       sentence is not an equation */
+    var questionReadable = !question || startable || questionHasQuantities || (target && target.kind !== 'unknown');
 
     /* --- 1. step by step: does each line follow from the one before? --- */
     var prev = startable ? questionLine : null;
@@ -1139,6 +1167,13 @@
         if (!sawUnknown) sawUnknown = { line: i + 1, why: 'السطر ده مش مكتوب كمعادلة ولا كعملية حسابية أقدر أقراها' };
         prev = null; prevLabel = null;
         allGood = false;
+        continue;
+      }
+      /* a unit conversion line stands on its own: it is not a step from the
+         line above, and the line below does not follow from it as an equation */
+      if (isConversionLine(cur)) {
+        result.checks.push({ line: i + 1, from: prevLabel || '-', relation: 'conversion', detail: 'تحويل وحدة' });
+        prev = null; prevLabel = null;
         continue;
       }
       if (!prev) { prev = cur; prevLabel = 'سطر ' + (i + 1); continue; }

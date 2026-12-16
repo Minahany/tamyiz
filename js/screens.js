@@ -653,7 +653,7 @@
     return subbar('ورقة امتحان', '#/') + '<div class="wrap">' + sec('06', 'ورقة امتحان',
       '<h1 class="x-title">ورقة امتحان كاملة</h1>' +
       '<p class="lede">الصق حلولك كلها. سيب سطر فاضي بين كل مسألة والتانية. أول سطر في كل مسألة هو السؤال.</p>' +
-      '<textarea id="exam-in" class="exam-in" dir="auto" wrap="off" spellcheck="false" rows="10" placeholder="3(x − 4) = 2x − 5&#10;3x − 4 = 2x − 5&#10;x = −1&#10;&#10;8 ÷ 2 × (2 + 2)&#10;8 ÷ 8&#10;1">' + esc(TZ.S.examText || '') + '</textarea>' +
+      '<textarea id="exam-in" class="exam-in" dir="auto" wrap="off" spellcheck="false" rows="10" placeholder="3(x − 4) = 2x − 5&#10;3x + 12 = 2x − 5&#10;3x − 2x = −5 − 12&#10;x = −17&#10;&#10;8 ÷ 2 × (2 + 2)&#10;8 ÷ 2 × 4&#10;8 ÷ 8 = 1">' + esc(TZ.S.examText || '') + '</textarea>' +
       '<div class="cta-row"><button type="button" class="btn btn-primary" data-act="exam-run"><span>شخّص الورقة</span>' + ICON_ARROW + '</button></div>' +
       '<div id="exam-out">' + out + '</div>') + '</div>';
   }
