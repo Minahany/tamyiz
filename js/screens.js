@@ -171,6 +171,7 @@
         '<div id="work-err" class="err" hidden></div>' +
         '<button type="button" class="btn btn-primary btn-lg" data-act="diagnose"><span>شوف نوع الغلط</span>' + ICON_ARROW + '</button>' +
         '<span class="fineprint">عمر تمييز ما بيديك الإجابة النهائية.</span>' +
+        '<a class="textlink" href="#/exam" data-act="go" data-to="#/exam">عندك ورقة امتحان كاملة؟</a>' +
       '</div></div>' +
     '</div></div>' +
 
@@ -319,6 +320,7 @@
           '<span>' + (isMistake ? 'اشرحلي التصحيح' : (isCorrect ? 'إزاي أتأكد بنفسي؟' : 'شوف التفاصيل')) + '</span>' + ICON_ARROW +
         '</button>' +
         '<button type="button" class="btn btn-ghost" data-act="edit-again">عدّل سطورك</button>' +
+        (isMistake && t && PRACTICE[t.id] ? '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/practice/' + esc(t.id) + '">تمارين على النوع ده</button>' : '') +
         '<button type="button" class="btn btn-quiet" data-act="go" data-to="#/">مسألة تانية</button>' +
       '</div>';
 
@@ -574,6 +576,84 @@
     '</div></div>';
   }
 
+
+  /* ---------- 5. confirm, practice, exam ---------- */
+
+  /* a hint per line, before any diagnosis: it never names a type or gives an answer,
+     it only says whether this line follows from the ones before it */
+  function hintFor(c, i) {
+    try {
+      var dx = window.TZ.Diagnose.diagnose({ problem: c.q, working: c.w.slice(0, i + 1) });
+      if (dx.status === 'mistake' && dx.line === i + 1) return 'راجع السطر ده: قارنه بالسطر اللي قبله حتة حتة.';
+      if (dx.status === 'mistake' && dx.line < i + 1) return 'فيه سطر قبل ده محتاج مراجعة الأول.';
+      if (dx.status === 'unknown') return 'مقدرتش أحكم على السطر ده لوحده. اتأكد منه بإيدك.';
+    } catch (e) { /* no hint is better than a wrong one */ }
+    return 'السطر ده ماشي مع اللي قبله.';
+  }
+
+  /* "فهمت كده، صح؟": how the text was split, shown before any diagnosis */
+  function confirmScreen() {
+    var c = TZ.S.confirm;
+    if (!c) return entry();
+    var rows = '<li class="cf q"><span class="cn">المسألة</span><span class="ct" dir="' + (TZ.hasAr(c.q) ? 'rtl' : 'ltr') + '">' + TZ.lineHTML(c.q) + '</span></li>' +
+      c.w.map(function (t, i) {
+        return '<li class="cf"><span class="cn">خطوة ' + (i + 1) + '</span><span class="ct" dir="' + (TZ.hasAr(t) ? 'rtl' : 'ltr') + '">' + TZ.lineHTML(t) + '</span>' +
+          '<span class="hint-box"><button type="button" class="textlink" data-act="hint" data-h="' + i + '">تلميح</button><span class="hint-t" hidden>' + esc(hintFor(c, i)) + '</span></span></li>';
+      }).join('');
+    return '<div class="wrap">' + sec('01', 'تأكيد',
+      '<div class="eyebrow">قبل ما أشخّص</div><h2>فهمت كده، صح؟</h2>' +
+      '<p class="lede">أول سطر المسألة، وكل سطر بعده خطوة من حلّك. لو القسمة غلط، التشخيص هيطلع غلط. وتقدر تطلب تلميح لأي سطر قبل ما تشخّص.</p>' +
+      '<ol class="cf-list">' + rows + '</ol>' +
+      '<div class="cta-row"><button type="button" class="btn btn-primary" data-act="confirm-ok"><span>صح، شخّص</span>' + ICON_ARROW + '</button>' +
+      '<button type="button" class="btn btn-ghost" data-act="confirm-edit">لأ، هعدّل</button></div>') + '</div>';
+  }
+
+  /* practice: three short problems for one type, built from local templates, no model call */
+  function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  var PRACTICE = {
+    'sign': function () { var a = rnd(2, 6), b = rnd(2, 7), c = rnd(1, 4), d = rnd(1, 9); var e = rnd(2, 5), f = rnd(1, 6), g = rnd(8, 30); var h = rnd(5, 20), k = rnd(1, 6), m = rnd(1, 9);
+      return [a + '(x − ' + b + ') = ' + c + 'x + ' + d, '−' + e + '(x + ' + f + ') = ' + g, h + ' − (x − ' + k + ') = ' + m]; },
+    'order-of-operations': function () { var a = rnd(2, 9), b = rnd(2, 9), c = rnd(2, 9), d = rnd(2, 9);
+      return [a + ' + ' + b + ' × ' + c + ' − ' + d, '(' + a + ' + ' + b + ') × ' + c + ' ÷ ' + (c % 2 ? 1 : 2), a + ' × ' + b + ' + ' + c + ' × ' + d]; },
+    'misread-question': function () { var m = rnd(2, 5), k = rnd(2, 6), x = rnd(2, 9), a = rnd(1, 9), y = rnd(2, 9);
+      return ['أوجد ' + k + 'x لو ' + m + 'x = ' + (m * x), 'أوجد x + ' + a + ' لو ' + m + 'x = ' + (m * y), 'أوجد ' + k + 'x لو ' + m + 'x + ' + a + ' = ' + (m * x + a)]; },
+    'unit': function () { var d = rnd(2, 9) * 10, t = rnd(2, 6) * 10, a = rnd(2, 9), b = rnd(10, 90), h = rnd(1, 4), mi = rnd(5, 55);
+      return ['قطار بيقطع ' + d + ' كم في ' + t + ' دقيقة. السرعة بالكم في الساعة؟', a + ' متر + ' + b + ' سم = كام سم؟', h + ' ساعة و ' + mi + ' دقيقة = كام دقيقة؟']; }
+  };
+
+  function practice(typeId) {
+    var t = TZ.typeDef(typeId), gen = PRACTICE[typeId];
+    if (!t || !gen) return entry();
+    var items = gen().map(function (p, i) {
+      return '<li class="pr"><span class="micro num">0' + (i + 1) + '</span>' +
+        '<span class="pr-t math" dir="' + (TZ.hasAr(p) ? 'rtl' : 'ltr') + '">' + esc(p) + '</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-act="practice-go" data-p="' + esc(p) + '"><span>جرّب</span></button></li>';
+    }).join('');
+    return subbar('تمارين', '#/') + '<div class="wrap">' + sec('05', 'تمارين',
+      '<div class="eyebrow">' + esc(t.label) + '</div><h1 class="x-title">تلات مسائل على نوع غلطك</h1>' +
+      '<p class="lede">' + esc(t.avoid) + '</p><ol class="pr-list">' + items + '</ol>' +
+      '<div class="cta-row"><button type="button" class="btn btn-quiet" data-act="go" data-to="#/practice/' + esc(typeId) + '" >مسائل تانية</button></div>',
+      '', '<span class="rot">' + esc(t.label) + '</span>') + '</div>';
+  }
+
+  /* exam paper: many questions at once, the first error per question, one line each */
+  function examScreen() {
+    var res = TZ.S.exam || null, out = '';
+    if (res) {
+      out = '<ol class="ex-res">' + res.map(function (r, i) {
+        return '<li><a class="ex-row" href="#/diagnosis/' + esc(r.id) + '" data-act="go" data-to="#/diagnosis/' + esc(r.id) + '">' +
+          '<span class="micro num">' + (i + 1) + '</span><span class="ex-q math" dir="ltr">' + esc(r.q.length > 40 ? r.q.slice(0, 40) + '…' : r.q) + '</span>' +
+          '<span class="ex-v">' + esc(r.verdict) + '</span></a></li>';
+      }).join('') + '</ol>';
+    }
+    return subbar('ورقة امتحان', '#/') + '<div class="wrap">' + sec('06', 'ورقة امتحان',
+      '<h1 class="x-title">ورقة امتحان كاملة</h1>' +
+      '<p class="lede">الصق حلولك كلها. سيب سطر فاضي بين كل مسألة والتانية. أول سطر في كل مسألة هو السؤال.</p>' +
+      '<textarea id="exam-in" class="exam-in" dir="auto" wrap="off" spellcheck="false" rows="10" placeholder="3(x − 4) = 2x − 5&#10;3x − 4 = 2x − 5&#10;x = −1&#10;&#10;8 ÷ 2 × (2 + 2)&#10;8 ÷ 8&#10;1">' + esc(TZ.S.examText || '') + '</textarea>' +
+      '<div class="cta-row"><button type="button" class="btn btn-primary" data-act="exam-run"><span>شخّص الورقة</span>' + ICON_ARROW + '</button></div>' +
+      '<div id="exam-out">' + out + '</div>') + '</div>';
+  }
+
   /* the downloaded file: the same document, standalone and printable */
   function exportHTML() {
     var T = tallyOf(S.records);
@@ -610,7 +690,10 @@
     entry: 'تمييز — غلطك نوع، مش «غلط»',
     diagnosis: 'التشخيص — تمييز',
     explain: 'الشرح — تمييز',
-    file: 'ملفي — تمييز'
+    file: 'ملفي — تمييز',
+    confirm: 'تأكيد — تمييز',
+    practice: 'تمارين — تمييز',
+    exam: 'ورقة امتحان — تمييز'
   };
 
   var focusIdx = 0;
@@ -658,6 +741,9 @@
   TZ.screens.diagnosis = diagnosis;
   TZ.screens.explain = explain;
   TZ.screens.file = fileScreen;
+  TZ.screens.confirm = confirmScreen;
+  TZ.screens.practice = practice;
+  TZ.screens.exam = examScreen;
   TZ.afterRender = afterRender;
   TZ.updateCount = updateCount;
   TZ.paintGutter = paintGutter;

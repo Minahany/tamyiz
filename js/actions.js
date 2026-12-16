@@ -67,17 +67,38 @@
     var working = split.working || [];
     if (!working.length) { showErr('اكتب خطوة واحدة على الأقل بعد المسألة.'); return; }
 
-    runRecord(question, working, null);
+    TZ.S.confirm = { q: question, w: working };
+    var main = $('#main');
+    main.innerHTML = TZ.screens.confirm();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function runExam() {
+    var ta = $('#exam-in'); if (!ta) return;
+    var blocks = ta.value.split(/\n\s*\n/).map(function (b) { return TZ.linesOf(b); }).filter(function (l) { return l.length >= 2; });
+    if (!blocks.length) { TZ.toast('اكتب مسألة وخطوة على الأقل'); return; }
+    TZ.S.examText = ta.value;
+    TZ.S.exam = blocks.map(function (lines) {
+      var sp = window.TZ.Diagnose.split(lines.join('\n'), '');
+      var q = sp.problem || '', w = sp.working || [];
+      var dx = window.TZ.Diagnose.diagnose({ problem: q, working: w });
+      var rec = TZ.addRecord(q, w);
+      rec.typeId = (dx && dx.typeId) ? dx.typeId : (dx && dx.status === 'correct' ? 'ok' : 'none');
+      var t = TZ.typeDef(rec.typeId), v;
+      if (dx.status === 'mistake') v = 'السطر ' + dx.line + ': ' + (t ? t.label : 'غلط');
+      else if (dx.status === 'correct') v = 'مفيش غلط';
+      else v = 'مش قادر أسمّي النوع';
+      return { id: rec.id, q: q, verdict: v };
+    });
+    TZ.save();
+    TZ.render(true);
   }
 
   function example(exId) {
     var ex = null;
-    for (var i = 0; i < TZ.D.examples.length; i++) if (TZ.D.examples[i].id === exId) ex = TZ.D.examples[i];
+    for (var k = 0; k < TZ.D.examples.length; k++) if (TZ.D.examples[k].id === exId) ex = TZ.D.examples[k];
     if (!ex) return;
-    var text = [ex.question].concat(ex.working).join('\n');
-    var ta = $('#work');
-    if (ta) ta.value = text;
-    run(text);
+    runRecord(ex.question, ex.working.slice(), null);   /* examples are known-good splits: no confirmation */
   }
 
   /* ---------- the file ---------- */
@@ -146,6 +167,11 @@
       }
 
       case 'fixrun': fixRun(); break;
+      case 'confirm-ok': { var cf = TZ.S.confirm; TZ.S.confirm = null; if (cf) runRecord(cf.q, cf.w, null); break; }
+      case 'confirm-edit': { var cf2 = TZ.S.confirm; TZ.S.confirm = null; if (cf2) TZ.S.pendingText = [cf2.q].concat(cf2.w).join('\n'); TZ.render(true); break; }
+      case 'practice-go': TZ.S.pendingText = el.getAttribute('data-p') + '\n'; TZ.go('#/'); break;
+      case 'exam-run': runExam(); break;
+      case 'hint': { var ht = el.parentNode.querySelector('.hint-t'); if (ht) { ht.hidden = !ht.hidden; el.setAttribute('aria-expanded', ht.hidden ? 'false' : 'true'); } break; }
 
       case 'next-step': {
         var nx = document.querySelector('.step[hidden]');
@@ -163,6 +189,7 @@
         panel.hidden = !open;
         el.setAttribute('aria-expanded', open ? 'true' : 'false');
         $('#askbar').classList.toggle('open', open);
+        document.body.classList.toggle('ask-open', open);
         break;
       }
 

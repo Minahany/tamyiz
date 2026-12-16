@@ -170,7 +170,7 @@
   /* ------------------------------------------------------------------ */
   /* routing                                                            */
   /* ------------------------------------------------------------------ */
-  var SCREENS = ['entry', 'diagnosis', 'explain', 'file'];
+  var SCREENS = ['entry', 'diagnosis', 'explain', 'file', 'practice', 'exam'];
 
   function route() {
     var h = (location.hash || '#/').replace(/^#\/?/, '');
@@ -188,6 +188,7 @@
   /* a step with no record behind it falls back to the entry screen instead of
      showing an empty page (a stale bookmark, a cleared file) */
   function resolve(r) {
+    if (r.screen === 'confirm') return { screen: 'entry', id: null };
     if (r.screen === 'diagnosis' || r.screen === 'explain') {
       if (!getRecord(r.id)) return { screen: 'entry', id: null };
     }
