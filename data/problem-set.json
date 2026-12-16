@@ -94,7 +94,7 @@
       "answer_check": {
         "kind": "equation",
         "variable": "x",
-        "value": 7
+        "value": 9
       },
       "correct_solution": [
         "3(x − 4) = 3x − 12",
@@ -257,7 +257,7 @@
       "answer_check": {
         "kind": "equation",
         "variable": "x",
-        "value": 9
+        "value": 17
       },
       "correct_solution": [
         "4(x − 2) = 4x − 8",
@@ -553,7 +553,7 @@
       "correct_answer": "36 كم",
       "answer_check": {
         "kind": "value",
-        "value": 36,
+        "value": 30,
         "unit": "كم"
       },
       "correct_solution": [
@@ -700,7 +700,7 @@
       "answer_check": {
         "kind": "equation",
         "variable": "x",
-        "value": 7
+        "value": 6
       },
       "correct_solution": [
         "−2(3 − x) = −6 + 2x",
