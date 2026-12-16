@@ -15,6 +15,20 @@
   var ICON_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
   var LOGO = '<svg viewBox="0 0 500 430" aria-hidden="true"><path d="M0 0 L55 0 L102 70 L150 0 L500 0 L500 110 L0 110 Z" fill="var(--terra)"/><rect x="180" y="0" width="120" height="430" fill="var(--ink)"/></svg>';
 
+  function labelOf(id) {
+    if (id === 'ok') return 'مفيش غلط';
+    if (id === 'none' || !id) return 'مش محدد';
+    var t = TZ.typeDef(id);
+    return t ? t.label : 'مش محدد';
+  }
+
+  function glyphOf(id) {
+    if (id === 'ok') return '✓';
+    if (id === 'none' || !id) return '…';
+    var t = TZ.typeDef(id);
+    return t ? t.glyph : '…';
+  }
+
   function glyphFor(typeId) {
     var t = TZ.typeDef(typeId);
     return t ? t.glyph : '…';
@@ -457,31 +471,28 @@
         '</div></div>';
     }
 
-    var order = ['sign', 'order-of-operations', 'misread-question', 'unit'];
+    var order = ['sign', 'order-of-operations', 'misread-question', 'unit', 'none', 'ok'];
     Object.keys(T.counts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
 
     var rows = order.filter(function (k) { return T.counts[k]; }).map(function (k) {
       var n = T.counts[k], pct = Math.round((n / T.total) * 100);
-      var t = TZ.typeDef(k);
       return '<div class="tally-row">' +
-        '<span class="tn">' + esc(t ? t.label : 'مش محدد') + '</span>' +
+        '<span class="tn">' + esc(labelOf(k)) + '</span>' +
         '<span class="bar"><i style="width:' + pct + '%"></i></span>' +
         '<span class="tv num">' + n + '</span>' +
       '</div>';
     }).join('');
 
-    var topId = order.filter(function (k) { return T.counts[k]; })
+    var topId = order.filter(function (k) { return T.counts[k] && k !== 'ok' && k !== 'none'; })
       .sort(function (a, b) { return T.counts[b] - T.counts[a]; })[0];
-    var topT = TZ.typeDef(topId);
 
     var list = recs.map(function (r) {
-      var t = TZ.typeDef(r.typeId || 'none');
       var first = (r.w && r.w[0]) || r.q || '';
       return '<button type="button" class="rec" data-act="go" data-to="#/explain/' + esc(r.id) + '">' +
-        '<span class="type-badge' + (r.typeId ? '' : ' none') + '" style="width:34px;height:34px;font-size:15px;border-radius:10px">' +
-          esc(t ? t.glyph : '…') + '</span>' +
+        '<span class="type-badge' + (r.typeId && r.typeId !== 'ok' ? '' : ' none') + '" style="width:34px;height:34px;font-size:15px;border-radius:10px">' +
+          esc(glyphOf(r.typeId)) + '</span>' +
         '<span class="rc">' +
-          '<span class="rt">' + esc(t ? t.label : 'مش محدد') + '</span>' +
+          '<span class="rt">' + esc(labelOf(r.typeId)) + '</span>' +
           '<span class="rm">' + esc(fmtDate(r.t)) + ' · ' + esc(first.length > 42 ? first.slice(0, 42) + '…' : first) + '</span>' +
         '</span>' +
         ICON_CHEV +
@@ -500,7 +511,7 @@
         '<div class="sum">' +
           '<div class="sum-top">' +
             '<span class="big">' + T.total + ' ' + TZ.plural(T.total) + '</span>' +
-            (topT ? '<span class="sub">أكتر نوع عندك: ' + esc(topT.label) + ' (' + T.counts[topId] + ')</span>' : '') +
+            (topId ? '<span class="sub">أكتر نوع عندك: ' + esc(labelOf(topId)) + ' (' + T.counts[topId] + ')</span>' : '') +
           '</div>' +
           '<div class="tally">' + rows + '</div>' +
         '</div>' +
@@ -530,12 +541,11 @@
   }
 
   function teacherDoc(T) {
-    var order = ['sign', 'order-of-operations', 'misread-question', 'unit'];
+    var order = ['sign', 'order-of-operations', 'misread-question', 'unit', 'none', 'ok'];
     Object.keys(T.counts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     var rows = order.filter(function (k) { return T.counts[k]; }).map(function (k) {
-      var t = TZ.typeDef(k);
       var pct = Math.round((T.counts[k] / T.total) * 100);
-      return '<tr><td>' + esc(t ? t.label : 'مش محدد') + '</td>' +
+      return '<tr><td>' + esc(labelOf(k)) + '</td>' +
         '<td class="n num">' + T.counts[k] + '</td>' +
         '<td class="n num">' + pct + '%</td></tr>';
     }).join('');
@@ -558,12 +568,11 @@
   /* the downloaded file: the same document, standalone and printable */
   function exportHTML() {
     var T = tallyOf(S.records);
-    var order = ['sign', 'order-of-operations', 'misread-question', 'unit'];
+    var order = ['sign', 'order-of-operations', 'misread-question', 'unit', 'none', 'ok'];
     Object.keys(T.counts).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
     var rows = order.filter(function (k) { return T.counts[k]; }).map(function (k) {
-      var t = TZ.typeDef(k);
       var pct = Math.round((T.counts[k] / T.total) * 100);
-      return '<tr><td>' + esc(t ? t.label : 'مش محدد') + '</td><td class="n">' + T.counts[k] + '</td><td class="n">' + pct + '%</td></tr>';
+      return '<tr><td>' + esc(labelOf(k)) + '</td><td class="n">' + T.counts[k] + '</td><td class="n">' + pct + '%</td></tr>';
     }).join('');
     var css = 'body{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;background:#FAF7F4;color:#111;margin:0;padding:40px 20px;line-height:1.7}' +
       '.doc{max-width:640px;margin:0 auto;background:#fff;border:1px solid #E7E1DB;border-radius:16px;padding:32px}' +
