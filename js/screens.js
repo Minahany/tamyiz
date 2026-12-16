@@ -104,6 +104,13 @@
     if (!ta || !g) return;
     var n = Math.max(1, TZ.linesOf(ta.value).length);
     if (g.childElementCount !== n) g.innerHTML = gutterHTML(n);
+    /* the sheet grows with what's written in it, up to a limit */
+    if (ta.value) {
+      ta.style.height = 'auto';
+      ta.style.height = Math.min(360, Math.max(134, ta.scrollHeight)) + 'px';
+    } else {
+      ta.style.height = '';
+    }
     /* scroll the numbers with the text when the box scrolls */
     g.style.transform = 'translateY(' + (-ta.scrollTop) + 'px)';
   }
@@ -141,8 +148,8 @@
               '<label class="sr-only" for="work">المسألة وخطواتك</label>' +
               '<div class="editor">' +
                 '<div class="gutter" id="gutter" aria-hidden="true">' + gutterHTML(1) + '</div>' +
-                '<textarea id="work" dir="auto" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
-                  'placeholder="اكتب المسألة في أول سطر، وبعدها كل خطوة في سطر.&#10;&#10;3(x − 4) = 2x − 5&#10;3x + 12 = 2x − 5"></textarea>' +
+                '<textarea id="work" dir="auto" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
+                  'placeholder="اكتب المسألة في أول سطر، وبعدها كل خطوة في سطر.&#10;3(x − 4) = 2x − 5"></textarea>' +
               '</div>' +
             '</div>' +
             '<div class="field-note"><span>أول سطر: المسألة · اللي بعده: خطواتك</span><span id="ln-count" class="num">0 سطر</span></div>' +
