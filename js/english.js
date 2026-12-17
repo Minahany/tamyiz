@@ -35,7 +35,7 @@ window.TAMYIZ_EN = {
   "الاحتمالين بيوصّلوا لنفس الناتج الغلط، وإجابتك هي اللي بتفرّق بينهم": "Both readings lead to the same wrong result, and your answer is what separates them",
   "عدّل السطر واضغط شغّل. تمييز هيقولك لو اتصلّح، أو النوع اللي بعده.": "Edit the line and press run. Tamyiz will tell you whether it is fixed, or which type comes next.",
   "عملية اتنفذت قبل العملية اللي أولى منها، أو الأولوية اتفهمت غلط.": "An operation ran before one that should have come first, or the precedence was read wrong.",
-  "من نفس الدرجة وبتتنفذ من الشمال لليمين، والأقواس بتتحسب الأول": "same level, they run left to right, and brackets are worked out first",
+  "من نفس الدرجة وبتتنفذ من الشمال لليمين، والأقواس بتتحسب الأول": "are the same level and run left to right, and brackets are worked out first",
   "على جهازك، جوه المتصفح. لو مسحت بيانات المتصفح الملف بيتمسح.": "On your device, inside the browser. If you clear your browser data, the file is cleared.",
   "بيقولك كده بدل ما يخمّن. القائمة منشورة، وبتتوسّع مع الوقت.": "It tells you so instead of guessing. The list is published, and it grows over time.",
   "الوحدة مش متسقة مع المطلوب، أو التحويل اتعمل في اتجاه غلط.": "The unit does not match what was asked for, or the conversion ran the wrong way.",
