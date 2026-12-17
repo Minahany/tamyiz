@@ -556,9 +556,9 @@ html[dir="ltr"] .field textarea,html[dir="ltr"] .fix-in,html[dir="ltr"] .exam-in
 html[dir="ltr"] .pt,html[dir="ltr"] .pr-t,html[dir="ltr"] .ex-q,html[dir="ltr"] .cf .ct{text-align:left}
 html[dir="ltr"] .hint-box{align-items:flex-start}
 
-/* ---------- credit + demo note ---------- */
-.foot-credit{padding:24px 0 4px;border-top:1px solid rgba(246,241,233,.14);display:flex;flex-direction:column;gap:6px}
-.foot-credit p{margin:0;font-size:var(--t-micro);color:var(--muted);line-height:1.7}
-.foot-credit b{color:var(--paper);font-weight:700}
-.foot-credit .demo-note{color:var(--muted-2)}
+/* ---------- credit + demo note (inside the dark footer) ---------- */
+.foot-credit{padding:24px 0 4px;border-top:1px solid var(--foot-hair);display:flex;flex-direction:column;gap:6px}
+.foot-credit p{margin:0;font-size:var(--t-micro);color:var(--foot-mute);line-height:1.7}
+.foot-credit b{color:var(--foot-ink);font-weight:700}
+.foot-credit .demo-note{color:var(--foot-mute);opacity:.9}
 @media (max-width:620px){.foot-credit{padding:20px 0 2px}}
