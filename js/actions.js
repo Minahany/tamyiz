@@ -70,6 +70,7 @@
     TZ.S.confirm = { q: question, w: working };
     var main = $('#main');
     main.innerHTML = TZ.screens.confirm();
+    if (window.TZ.applyLang) window.TZ.applyLang(main);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
