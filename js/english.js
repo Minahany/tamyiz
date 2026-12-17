@@ -247,7 +247,7 @@ window.TAMYIZ_EN = {
   "ضرب اتنفذ قبل قسمة من نفس الدرجة": "Multiplication ran before a division of the same level",
   "العمليات اتنفذت من الشمال لليمين من غير ترتيب": "Operations ran left to right with no precedence",
   "الأقواس اتلغت": "The brackets were dropped",
-  "الضرب والقسمة (والجمع والطرح) من نفس الدرجة وبتتنفذ من الشمال لليمين، والأقواس بتتحسب الأول. في السطر ده العملية اتنفذت بترتيب تاني، فالناتج مش ناتج السطر اللي قبله.": "Multiplication and division (and addition and subtraction) are the same level and run left to right, and brackets are worked out first. On this line the operation ran in a different order, so the result is not the result of the line before it.",
+  "الضرب والقسمة (والجمع والطرح) من نفس الدرجة وبتتنفذ من الشمال لليمين، والأقواس بتتحسب الأول. في السطر ده العملية اتنفذت بترتيب تاني، فالناتج مش ناتج السطر اللي قبله.": "Multiplication and division (and addition and subtraction) are the same level, and they run left to right, and brackets are worked out first. On this line the operation ran in a different order, so the result is not the result of the line before it.",
   "مفيش سطور أتحللها.": "There are no lines to analyse.",
   "سطر مش رياضي": "A line that is not maths",
   "السطر ده مش مكتوب كمعادلة ولا كعملية حسابية أقدر أقراها": "This line is not written as an equation or a calculation I can read",
@@ -314,6 +314,6 @@ window.TAMYIZ_EN = {
   "السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم.": "This line does not follow from the one before it, and it is not one of the four types Tamyiz knows.",
   "إزاي أتأكد بنفسي؟": "How do I check it myself?",
   "كل سطر بيتبع اللي قبله، والإجابة مطابقة للمطلوب": "Each line follows the one before it, and the answer matches what was asked",
-  "مفيش غلط من الأربعة المنشورين في السطور دي": "none of the four published types is in these lines",
+  "مفيش غلط من الأربعة المنشورين في السطور دي": "None of the four published types is in these lines",
   "السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم": "This line does not follow from the one before it, and it is not one of the four types Tamyiz knows",
 };
