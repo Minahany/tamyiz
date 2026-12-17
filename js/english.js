@@ -316,4 +316,13 @@ window.TAMYIZ_EN = {
   "كل سطر بيتبع اللي قبله، والإجابة مطابقة للمطلوب": "Each line follows the one before it, and the answer matches what was asked",
   "مفيش غلط من الأربعة المنشورين في السطور دي": "None of the four published types is in these lines",
   "السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم": "This line does not follow from the one before it, and it is not one of the four types Tamyiz knows",
+  "محاولة تصليح": "Fixing it",
+  "اتصلّح. كل السطور ماشية صح دلوقتي.": "Fixed. All the lines are consistent now.",
+  "جرّبت تصلّح، وده التشخيص الجديد.": "You tried a fix, and this is the new diagnosis.",
+  "مقدرتش أحكم على السطر ده لوحده. اتأكد منه بإيدك.": "I can't judge this line on its own. Check it by hand.",
+  "السطر ده ماشي مع اللي قبله.": "This line follows the one before it.",
+  "هتمسح كل المسائل المحفوظة على الجهاز. متأكد؟": "This deletes every problem saved on this device. Are you sure?",
+  "الملف اتمسح": "The file is cleared",
+  "خطوة 4": "Step 4",
+  "خطوة 5": "Step 5",
 };
