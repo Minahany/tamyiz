@@ -1170,6 +1170,47 @@
   /* =================================================================== */
   /* 10. The pipeline                                                    */
   /* =================================================================== */
+  /* did the working actually arrive at the answer? An expression question
+     needs a line that states the value of the whole expression; an equation
+     needs its variable isolated with a value on the other side. Anything else
+     is a solution that stopped halfway, which is its own state, not one of the
+     four mistake types. */
+  function statedValue(line) {
+    if (!line) return null;
+    if (line.kind === 'value') return numericValue(line.sides[0]);
+    if (line.kind === 'equation') return numericValue(line.sides[1]);
+    return null;
+  }
+
+  function finishedWorking(questionLine, parsed, target, questionValue) {
+    if (!questionLine) return true;                 /* no question written: nothing to hold it against */
+    if (questionLine.kind === 'expr') {
+      if (questionValue === null) return true;
+      for (var i = parsed.length - 1; i >= 0; i--) {
+        var v = statedValue(parsed[i]);
+        if (v !== null && rEq(v, questionValue)) return true;
+      }
+      return false;
+    }
+    if (questionLine.kind === 'equation') {
+      var want = {};
+      Object.keys(variablesIn(questionLine.sides[0])).concat(Object.keys(variablesIn(questionLine.sides[1])))
+        .forEach(function (k) { want[k] = 1; });
+      var tq = (target && target.kind !== 'unknown' && target.text) ? squash(target.text) : null;
+      for (var j = 0; j < parsed.length; j++) {
+        var p = parsed[j];
+        if (p.kind !== 'equation') continue;
+        if (numericValue(p.sides[1]) === null) continue;
+        var lhsText = squash(p.masked.slice(p.sides[0].start, p.sides[0].end));
+        if (tq && lhsText === tq) return true;
+        var lv = Object.keys(variablesIn(p.sides[0]));
+        if (lv.length === 1 && want[lv[0]] && lhsText === squash(lv[0])) return true;
+      }
+      return false;
+    }
+    return true;                                    /* prose question: do not claim it is unfinished */
+  }
+
   function blank(s) { return String(s == null ? '' : s); }
 
   function diagnose(input) {
@@ -1274,12 +1315,19 @@
       prev = cur; prevLabel = 'سطر ' + (i + 1);
     }
 
-    if (stepStyle && allGood && running && questionValue !== null) {
-      var restLine = parseLine(running);
-      var restVal = (restLine.kind === 'expr' || restLine.kind === 'value') ? numericValue(restLine.sides[0]) : null;
-      if (restVal === null || !rEq(restVal, questionValue)) {
-        allGood = false;
-        if (!sawUnknown) sawUnknown = { line: parsed.length, why: M('الخطوات لسه ماوصلتش لنتيجة المسألة: فاضل {rest}', { rest: String(running).replace(/\*/g, '×').replace(/\//g, '÷') }) };
+    /* every line follows the one before it, but did the working arrive? */
+    var finished = true, unfinishedWhy = '';
+    if (allGood && parsed.length && !finishedWorking(questionLine, parsed, target, questionValue)) {
+      finished = false;
+      var vlist = (questionLine && questionLine.kind === 'equation')
+        ? Object.keys(variablesIn(questionLine.sides[0])).concat(Object.keys(variablesIn(questionLine.sides[1])))
+        : [];
+      if (questionLine && questionLine.kind === 'expr' && running) {
+        unfinishedWhy = M('السطور كلها ماشية صح، بس الحل لسه ماوصلش للنتيجة. فاضل خطوة فيها {rest}.',
+          { rest: String(running).replace(/\*/g, '×').replace(/\//g, '÷') });
+      } else {
+        var vv = vlist.length ? vlist[0] : 'x';
+        unfinishedWhy = M('السطور كلها ماشية صح، بس {v} لسه مش لوحده. فاضل خطوة أخيرة تكتب فيها {v} = كام.', { v: vv });
       }
     }
 
@@ -1314,6 +1362,16 @@
         result.reason = 'خطواتك متسقة مع بعضها، بس السؤال مش مكتوب بشكل أقدر أقراه كمعادلة أو عملية، فمش قادر أتأكد إن الإجابة هي اللي مطلوبة.';
         result.note = result.reason;
         result.whyNot = whyNotFor(null, { question: question, parsed: parsed, unitCands: unitCands, misCands: misCands });
+        return result;
+      }
+      if (allGood && parsed.length && !finished) {
+        result.status = 'incomplete';
+        result.line = parsed.length;
+        result.lineText = lines[parsed.length - 1];
+        result.confidence = 0.8;
+        result.reason = unfinishedWhy;
+        result.note = unfinishedWhy;
+        result.whyNot = [];
         return result;
       }
       if (allGood && parsed.length) {

@@ -20,6 +20,7 @@
 
   function labelOf(id) {
     if (id === 'ok') return 'مفيش غلط';
+    if (id === 'incomplete') return 'الحل ناقص';
     if (id === 'none' || !id) return 'مش محدد';
     var t = TZ.typeDef(id);
     return t ? t.label : 'مش محدد';
@@ -281,14 +282,17 @@
     var t = TZ.typeDef(tid);
     var isMistake = dx.status === 'mistake';
     var isCorrect = dx.status === 'correct';
-    var title = isCorrect ? 'مفيش غلط' : (isMistake && t ? t.label : 'مش قادر أسمّي النوع');
-    var eyebrow = isCorrect
+    var isIncomplete = dx.status === 'incomplete';
+    var title = isIncomplete ? 'الحل لسه ناقص' : (isCorrect ? 'مفيش غلط' : (isMistake && t ? t.label : 'مش قادر أسمّي النوع'));
+    var eyebrow = isIncomplete
+      ? TZ.t('وقفت قبل النتيجة')
+      : (isCorrect
       ? TZ.tf('قريت {n} {unit} وكلها ماشية صح', { n: dx.lines.length, unit: TZ.t(dx.lines.length === 1 ? 'سطر' : 'أسطر') })
-      : (isMistake ? TZ.tf('الغلط في السطر {a} من {b}', { a: dx.line, b: dx.lines.length }) : TZ.tf('وقفت عند السطر {a}', { a: dx.line || '' }) );
+      : (isMistake ? TZ.tf('الغلط في السطر {a} من {b}', { a: dx.line, b: dx.lines.length }) : TZ.tf('وقفت عند السطر {a}', { a: dx.line || '' })));
 
     var note = isMistake ? (tid === dx.typeId ? dx.note : (t ? t.definition : '')) : dx.reason;
     var plain = isMistake ? (t && t.plain ? t.plain : '') :
-      (isCorrect ? '' : 'السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم.');
+      (isCorrect || isIncomplete ? '' : 'السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم.');
 
     /* the chip opens "why does this happen": two sentences from the type */
     var chip = isMistake && t
@@ -320,7 +324,7 @@
       fix +
       '<div class="cta-row">' +
         '<button type="button" class="btn btn-primary" data-act="go" data-to="#/explain/' + esc(rec.id) + '">' +
-          '<span>' + (isMistake ? 'اشرحلي التصحيح' : (isCorrect ? 'إزاي أتأكد بنفسي؟' : 'شوف التفاصيل')) + '</span>' + ICON_ARROW +
+          '<span>' + (isMistake ? 'اشرحلي التصحيح' : (isCorrect ? 'إزاي أتأكد بنفسي؟' : (isIncomplete ? 'إيه الناقص؟' : 'شوف التفاصيل'))) + '</span>' + ICON_ARROW +
         '</button>' +
         '<button type="button" class="btn btn-ghost" data-act="edit-again">عدّل سطورك</button>' +
         (isMistake && t && t.practice ? '<button type="button" class="btn btn-ghost" data-act="go" data-to="#/practice/' + esc(t.id) + '">تمارين على النوع ده</button>' : '') +
@@ -365,6 +369,11 @@
       if (level !== 'simple') {
         blocks.push({ h: 'إزاي تتأكد بنفسك', body: 'عوّض القيمة اللي وقفت عندها في المعادلة الأصلية. لو الطرفين طلعوا متساويين، السطر ده سليم، وكمّل على اللي بعده.', rule: true });
       }
+    } else if (dx.status === 'incomplete') {
+      blocks.push({ h: 'اللي ناقص', body: dx.reason });
+      if (level !== 'simple') {
+        blocks.push({ h: 'إزاي تكمّل', body: 'كمّل من السطر اللي وقفت عنده. لو السؤال معادلة، آخر خطوة بتخلي المتغير لوحده في طرف، ولو السؤال عملية حسابية، آخر خطوة بتكتب فيها الناتج النهائي.', rule: true });
+      }
     } else {
       blocks.push({ h: 'ليه مش قادر أسمّي النوع', body: dx.reason });
       if (level !== 'simple') {
@@ -385,7 +394,7 @@
     var isMistake = dx.status === 'mistake';
     var isCorrect = dx.status === 'correct';
     var level = S.level;
-    var title = isCorrect ? 'مفيش غلط' : (isMistake && t ? t.label : 'مش قادر أسمّي النوع');
+    var title = dx.status === 'incomplete' ? 'الحل لسه ناقص' : (isCorrect ? 'مفيش غلط' : (isMistake && t ? t.label : 'مش قادر أسمّي النوع'));
 
     var anchor = '';
     if (isMistake && dx.lineText) {
@@ -571,7 +580,7 @@
   }
 
   function teacherDoc(T) {
-    var rows = orderOf(T).filter(function (k) { return T.counts[k]; }).map(function (k) {
+    var rows = orderOf(T).filter(function (k) { return T.counts[k] && k !== 'incomplete'; }).map(function (k) {
       var pct = Math.round((T.counts[k] / T.total) * 100);
       return '<tr><td>' + esc(labelOf(k)) + '</td><td class="n num">' + T.counts[k] + '</td><td class="n num">' + pct + '%</td></tr>';
     }).join('');

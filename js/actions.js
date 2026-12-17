@@ -36,7 +36,7 @@
     setTimeout(function () {
       var dx = window.TZ.Diagnose.diagnose({ problem: question, working: working });
       var rec = TZ.addRecord(question, working);
-      rec.typeId = (dx && dx.typeId) ? dx.typeId : (dx && dx.status === 'correct' ? 'ok' : 'none');
+      rec.typeId = (dx && dx.typeId) ? dx.typeId : (dx && dx.status === 'correct' ? 'ok' : (dx && dx.status === 'incomplete' ? 'incomplete' : 'none'));
       if (prev) rec.prev = prev;
       TZ.save();
       TZ.go('#/diagnosis/' + rec.id);
@@ -84,10 +84,11 @@
       var q = sp.problem || '', w = sp.working || [];
       var dx = window.TZ.Diagnose.diagnose({ problem: q, working: w });
       var rec = TZ.addRecord(q, w);
-      rec.typeId = (dx && dx.typeId) ? dx.typeId : (dx && dx.status === 'correct' ? 'ok' : 'none');
+      rec.typeId = (dx && dx.typeId) ? dx.typeId : (dx && dx.status === 'correct' ? 'ok' : (dx && dx.status === 'incomplete' ? 'incomplete' : 'none'));
       var t = TZ.typeDef(rec.typeId), v;
       if (dx.status === 'mistake') v = TZ.tf('السطر {a}: {b}', { a: dx.line, b: (t ? t.label : TZ.t('غلط')) });
       else if (dx.status === 'correct') v = TZ.t('مفيش غلط');
+      else if (dx.status === 'incomplete') v = TZ.t('الحل ناقص');
       else v = TZ.t('مش قادر أسمّي النوع');
       return { id: rec.id, q: q, verdict: v };
     });
