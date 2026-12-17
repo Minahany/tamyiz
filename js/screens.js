@@ -283,7 +283,7 @@
     var isCorrect = dx.status === 'correct';
     var title = isCorrect ? 'مفيش غلط' : (isMistake && t ? t.label : 'مش قادر أسمّي النوع');
     var eyebrow = isCorrect
-      ? 'قريت ' + dx.lines.length + ' ' + (dx.lines.length === 1 ? 'سطر' : 'أسطر') + ' وكلها ماشية صح'
+      ? TZ.tf('قريت {n} {unit} وكلها ماشية صح', { n: dx.lines.length, unit: TZ.t(dx.lines.length === 1 ? 'سطر' : 'أسطر') })
       : (isMistake ? TZ.tf('الغلط في السطر {a} من {b}', { a: dx.line, b: dx.lines.length }) : TZ.tf('وقفت عند السطر {a}', { a: dx.line || '' }) );
 
     var note = isMistake ? (tid === dx.typeId ? dx.note : (t ? t.definition : '')) : dx.reason;

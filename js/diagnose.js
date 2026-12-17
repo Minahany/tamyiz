@@ -62,11 +62,35 @@
   function M(ar, vars) {
     var T = (typeof global !== 'undefined' && global.TZ) || (typeof window !== 'undefined' && window.TZ);
     if (T && T.tf) return T.tf(ar, vars || {});
-    return ar;
+    /* node (tests): no translator, so fill the placeholders here */
+    return String(ar).replace(/\{(\w+)\}/g, function (m, k) {
+      return (vars && vars[k] !== undefined) ? String(vars[k]) : m;
+    });
   }
   function MW(word) {
     var T = (typeof global !== 'undefined' && global.TZ) || (typeof window !== 'undefined' && window.TZ);
     return (T && T.t) ? T.t(word) : word;
+  }
+
+  /* ---- the per-line style: "12 ÷ 6 = 2" as a step of its own ---- */
+  /* A student who writes one operation per line writes a true statement
+     each time, and the number after "=" is the value of the piece on the
+     left. That piece is a piece of the line above, not a new equation to
+     hold against the whole problem, so the running expression is rewritten
+     step by step instead. */
+  function rText(r) {
+    if (!r) return '';
+    return r.d === 1 ? String(r.n) : (r.n + '/' + r.d);
+  }
+  function squash(s) { return String(s == null ? '' : s).replace(/\s+/g, ''); }
+  function plainStatement(line) {
+    if (!line || line.kind !== 'equation') return null;
+    if (Object.keys(variablesIn(line.sides[0])).length) return null;
+    if (Object.keys(variablesIn(line.sides[1])).length) return null;
+    var l = numericValue(line.sides[0]);
+    var r = numericValue(line.sides[1]);
+    if (l === null || r === null) return null;
+    return { lhs: l, rhs: r, true_: rEq(l, r) };
   }
 
   /* "12", "3.25", "0.5" -> rational. Exact: 3.25 is 13/4, never 3.2499. */
@@ -1187,6 +1211,11 @@
     var firstBreak = null;
     var sawUnknown = null;
     var allGood = true;
+    /* the running expression for the one-operation-per-line style */
+    var running = (questionLine && questionLine.kind === 'expr' && !Object.keys(variablesIn(questionLine.sides[0])).length)
+      ? squash(questionLine.masked) : null;
+    var questionValue = running ? numericValue(questionLine.sides[0]) : null;
+    var stepStyle = false;
 
     for (var i = 0; i < parsed.length; i++) {
       var cur = parsed[i];
@@ -1203,6 +1232,24 @@
         result.checks.push({ line: i + 1, from: prevLabel || '-', relation: 'conversion', detail: 'تحويل وحدة' });
         prev = null; prevLabel = null;
         continue;
+      }
+      if (running) {
+        var st = plainStatement(cur);
+        var lhs = st ? squash(cur.masked.slice(cur.sides[0].start, cur.sides[0].end)) : null;
+        if (st && lhs && running.indexOf(lhs) >= 0) {
+          stepStyle = true;
+          if (st.true_) {
+            running = running.replace(lhs, squash(rText(st.rhs)));
+            result.checks.push({ line: i + 1, from: prevLabel || '-', relation: 'step', detail: 'خطوة جزئية' });
+          } else {
+            allGood = false;
+            var show = function (x) { return String(x).replace(/\*/g, '×').replace(/\//g, '÷'); };
+            if (!sawUnknown) sawUnknown = { line: i + 1, why: M('حساب السطر ده مش مطابق: {lhs} = {val}، وانت كتبت {got}', { lhs: show(lhs), val: rText(st.lhs), got: rText(st.rhs) }) };
+            result.checks.push({ line: i + 1, from: prevLabel || '-', relation: 'step-wrong', detail: 'خطوة جزئية غلط' });
+          }
+          prev = null; prevLabel = null;
+          continue;
+        }
       }
       if (!prev) { prev = cur; prevLabel = 'سطر ' + (i + 1); continue; }
 
@@ -1225,6 +1272,15 @@
         allGood = false;
       }
       prev = cur; prevLabel = 'سطر ' + (i + 1);
+    }
+
+    if (stepStyle && allGood && running && questionValue !== null) {
+      var restLine = parseLine(running);
+      var restVal = (restLine.kind === 'expr' || restLine.kind === 'value') ? numericValue(restLine.sides[0]) : null;
+      if (restVal === null || !rEq(restVal, questionValue)) {
+        allGood = false;
+        if (!sawUnknown) sawUnknown = { line: parsed.length, why: M('الخطوات لسه ماوصلتش لنتيجة المسألة: فاضل {rest}', { rest: String(running).replace(/\*/g, '×').replace(/\//g, '÷') }) };
+      }
     }
 
     /* --- 2. independent checks that do not need two lines ------------- */
