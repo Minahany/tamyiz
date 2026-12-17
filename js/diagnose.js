@@ -687,6 +687,10 @@
       if (/\S/.test(rest)) {
         var abs = from + rest.search(/\S/);
         var piece = masked.slice(abs, abs + rest.trim().length);
+        /* the words both languages put between the verb and the quantity:
+           "find the value of 2x", "أوجد قيمة 2x" */
+        var fm = /^(?:(?:the\s+)?value\s+of\s+|the\s+|قيمة\s+|قيمه\s+)/i.exec(piece);
+        if (fm) { abs += fm[0].length; piece = piece.slice(fm[0].length); }
         /* stop at the first word: in "2x لو 3x = 12" the thing asked for is
            2x and the rest is the condition it is asked under */
         var ptoks = tokenize(piece);
