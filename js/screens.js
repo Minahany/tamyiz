@@ -288,7 +288,7 @@
 
     var note = isMistake ? (tid === dx.typeId ? dx.note : (t ? t.definition : '')) : dx.reason;
     var plain = isMistake ? (t && t.plain ? t.plain : '') :
-      (isCorrect ? 'كل سطر بيتبع اللي قبله، والإجابة مطابقة للمطلوب.' : 'السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم.');
+      (isCorrect ? '' : 'السطر ده مش ناتج عن اللي قبله، ومش من الأربعة اللي تمييز بيعرفهم.');
 
     /* the chip opens "why does this happen": two sentences from the type */
     var chip = isMistake && t
