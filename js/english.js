@@ -301,4 +301,8 @@ window.TAMYIZ_EN = {
   "السطر {a}": "Line {a}",
   "{short} في السطر {n} — الحتة اللي اتغيرت «{span}».": "{short} on line {n} — the part that changed is «{span}».",
   "{short} في السطر {n}.": "{short} on line {n}.",
+  "تصميم وتطوير": "Designed and built by",
+  "مينا هاني": "Mina Hany",
+  "، مؤسس ومطوّر، بمساعدة أدوات ذكاء اصطناعي.": ", founder and developer, with help from AI assistants.",
+  "ده ديمو بيعرض الفكرة — المنتج الحقيقي أكبر من كده بكتير.": "This is a demo that presents the idea. The real product is much bigger.",
 };
