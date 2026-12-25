@@ -59,6 +59,9 @@ js/app.js                   الحالة والتخزين والتوجيه (hash
 js/screens.js               الشاشات الأربعة
 js/diagnose.js              محرّك التشخيص
 js/actions.js               كل الكليكات والتصدير والطباعة
+js/lang.js                  طبقة اللغة: التبديل بين عربي وإنجليزي
+js/english.js               نصوص الواجهة بالإنجليزي
+js/english-data.js          أنواع الأخطاء والأمثلة بالإنجليزي
 data/problem-set.json       المرجع الطويل لصياغة الأنواع (الموقع نفسه مش بيقراه)
 tests/diagnose-selftest.js  ١٩ حالة للمحرّك
 docs/diagnosis-engine.md    شرح بالمصري: المحرّك بيشوف إيه ومابيشوفش إيه
