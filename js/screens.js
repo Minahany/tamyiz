@@ -88,6 +88,51 @@
     return null;
   }
 
+  /* ---------- the return loop: dates and counts ---------- */
+  function dayStart(ts) { var d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  var DAY = 24 * 60 * 60 * 1000;
+
+  function dueLabel(ts) {
+    var d = Math.round((dayStart(ts) - dayStart(Date.now())) / DAY);
+    if (d < 0) return TZ.tf('فاتت {n} {u}', { n: -d, u: TZ.t(-d === 1 ? 'يوم' : 'أيام') });
+    if (d === 0) return TZ.t('النهاردة');
+    if (d === 1) return TZ.t('بكرة');
+    return TZ.tf('بعد {n} أيام', { n: d });
+  }
+
+  function attemptNo(rec) {
+    var n = 1, r = rec, guard = 0;
+    while (r && r.prev && guard++ < 20) { n++; r = TZ.getRecord(r.prev.id); }
+    return n;
+  }
+
+  function typeName(id) {
+    var t = TZ.typeDef(id);
+    return t ? t.label : (id === 'ok' ? TZ.t('مفيش غلط') : TZ.t('مش محدد'));
+  }
+
+  /* the card at the top of the entry screen: what is waiting to come back */
+  function dueBanner() {
+    var due = TZ.dueReviews();
+    if (!due.length) return '';
+    var types = {}, order = [];
+    due.forEach(function (d) {
+      if (!types[d.item.typeId]) { types[d.item.typeId] = 0; order.push(d.item.typeId); }
+      types[d.item.typeId]++;
+    });
+    var chips = order.map(function (id) {
+      return '<span class="due-chip">' + esc(typeName(id)) + ' <b class="num">' + types[id] + '</b></span>';
+    }).join('');
+    return '<div class="due card">' +
+      '<div class="due-l">' +
+        '<div class="micro">' + TZ.t('مراجعة') + '</div>' +
+        '<div class="due-n"><b class="num">' + due.length + '</b> ' + TZ.plural(due.length) + ' ' + TZ.t('مستنية ترجع لها') + '</div>' +
+        '<div class="due-chips">' + chips + '</div>' +
+      '</div>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="go" data-to="#/review">' + TZ.t('افتح المراجعة') + '</button>' +
+    '</div>';
+  }
+
   /* ---------- 1. entry ---------- */
 
   var ROW = 44;                 /* one ruled line, px: the sheet and its numbers share it */
@@ -151,10 +196,13 @@
         '<div class="sec-body">' + body + '</div></section>';
     };
 
+    var typeCount = D.taxonomy.filter(function (t) { return t.id !== 'none'; }).length;
     return '<div class="wrap">' +
       sec('write', '01', 'اكتب',
         '<h1>غلطك مش «غلط».<br>غلطك نوع.</h1>' +
         '<p class="hero-p">اكتب المسألة وخطواتك زي ما كتبتهم على الورق. تمييز بيقرا سطورك، يسمّي نوع الغلط، ويستشهد بالسطر من شغلك انت.</p>' +
+        '<p class="hero-sub">مبني بالعربي الأول: الواجهة والشرح من اليمين للشمال، والأرقام العربية (٠١٢٣) مقروءة، والحروف س و ص متغيرات زي الإنجليزي. وفيه نسخة إنجليزية كاملة.</p>' +
+        dueBanner() +
         '<div class="ex"><span class="ex-h">أمثلة</span>' + exampleChips() + '</div>',
         'hero') +
     '</div>' +
@@ -181,17 +229,30 @@
 
     '<div class="wrap">' +
       sec('how', '02', 'إزاي بيشتغل',
-        '<h2>ثلاث خطوات، من غير حسابات</h2>' +
+        '<h2>أربع خطوات، من غير حسابات</h2>' +
         '<div class="how">' +
           '<div><b>01</b><p>اكتب سطورك</p></div>' +
           '<div><b>02</b><p>يسمّي النوع</p></div>' +
           '<div><b>03</b><p>يشرح التصحيح</p></div>' +
-        '</div>') +
+          '<div><b>04</b><p>يرجّع لك المسألة</p></div>' +
+        '</div>' +
+        '<p class="lede">بعد التصحيح، المسألة بترجع لك في جدول مراجعة: بعد يوم، وبعد 3 أيام، وبعد أسبوع. الجدول ده محفوظ في المتصفح على جهازك، ومفيش حسابات ولا إشعارات برة الصفحة.</p>') +
       sec('types', '03', 'أنواع الأخطاء',
-        '<h2>أنواع الأخطاء الأربعة</h2>' +
-        '<p class="lede">دي القائمة اللي تمييز بيعرفها. لو الغلط مش من الأربعة، بيقولك كده، مش بيخمّن.</p>' +
+        '<h2>' + TZ.tf('{n} أنواع، وكل واحد ليه كاشف', { n: typeCount }) + '</h2>' +
+        '<p class="lede">دي القائمة اللي تمييز بيعرفها، وكل نوع فيها بيتعرّف عليه من السطور نفسها مش من كلمة مفتاحية. لو الغلط مش من القائمة، بيقولك كده، مش بيخمّن.</p>' +
         '<div class="types-list">' + types + '</div>') +
-      sec('privacy', '04', 'الخصوصية والشروط',
+      sec('limits', '04', 'حدود الأداة',
+        '<h2>حدود الأداة</h2>' +
+        '<p class="lede">الأداة بتقولك اللي بتعرفه واللي مابتعرفهوش. ده الجزء التاني.</p>' +
+        '<div class="prose">' +
+          '<h3>اللي بيتحقق منه فعليًا</h3>' +
+          '<p>كل سطر بيتقارن باللي قبله، والتشخيص بيتحسب من سطورك: إشارة اتقلبت، ترتيب تنفيذ، توزيع ناقص، مربع قوس، جمع كسور، حدود غير متشابهة، تحويل وحدة، إجابة على كمية غير المطلوبة، أو حساب غلط. التعبيرات والمعادلات لحد درجة تانية في متغير واحد أو اتنين.</p>' +
+          '<h3>اللي مابيعرفوش</h3>' +
+          '<p>معادلات الدرجة التانية كمجموعة حل (بيفك الأقواس، بس مش بيحكم على كل الحلول)، والمسائل الكلامية كتحقق كامل (بيتحقق من الحساب والوحدات، مش من إنك حلّيت المسألة صح)، والجذور وحساب المثلثات والكسور الجبرية المعقدة، والرسم، والخط والإملاء.</p>' +
+          '<h3>إيه اللي اتجرب</h3>' +
+          '<p>اختبار آلي على المحرّك: مسائل مكتوبة بالعربي والإنجليزي، ومسائل مولّدة بأرقام عشوائية وغلط مزروع فيها. التقرير الكامل في الريبو في مجلد المستندات. ده اختبار للمحرّك، مش دليل إن طلبة استخدموا الموقع: مفيش طالب حقيقي جرّبه في اختبار لحد دلوقتي.</p>' +
+        '</div>') +
+      sec('privacy', '05', 'الخصوصية والشروط',
         '<h2>الخصوصية والشروط</h2>' +
         '<div class="prose">' +
           '<h3>الخصوصية</h3>' +
@@ -199,11 +260,12 @@
           '<h3>الشروط</h3>' +
           '<p>تمييز أداة تعليمية. بتسمّي نوع الغلط وبتشرحه، لكنها مش بديل عن مدرّسك، وممكن تغلط. لو التشخيص مش مقنع، اسأل مدرّسك.</p>' +
         '</div>') +
-      sec('faq', '05', 'أسئلة شائعة',
+      sec('faq', '06', 'أسئلة شائعة',
         '<h2>أسئلة شائعة</h2>' +
         '<div class="faq">' +
           '<details><summary>هل تمييز بيحل المسألة؟</summary><p>لأ. عمره ما بيعرض الإجابة النهائية. بيقولك نوع الغلط وبيسيبك تكمّل.</p></details>' +
-          '<details><summary>لو الغلط مش من الأنواع الأربعة؟</summary><p>بيقولك كده بدل ما يخمّن. القائمة منشورة، وبتتوسّع مع الوقت.</p></details>' +
+          '<details><summary>لو الغلط مش من الأنواع المنشورة؟</summary><p>بيقولك كده بدل ما يخمّن. القائمة منشورة، وبتتوسّع مع الوقت.</p></details>' +
+          '<details><summary>إيه اللي لسه متجربش؟</summary><p>المحرّك اتجرب آليًا على مسائل مكتوبة ومولّدة، ومفيش طالب حقيقي استخدم الموقع في اختبار لحد دلوقتي. التفاصيل تحت في «حدود الأداة».</p></details>' +
           '<details><summary>الملف بيتحفظ فين؟</summary><p>على جهازك، جوه المتصفح. لو مسحت بيانات المتصفح الملف بيتمسح.</p></details>' +
           '<details><summary>المدرّس بيشوف إيه؟</summary><p>أنواع الأخطاء وعددها، من غير اسمك ومن غير نص المسائل. وانت اللي بتقرّر تبعته ولا لأ.</p></details>' +
         '</div>') +
@@ -227,17 +289,48 @@
     return dx.typeId;
   }
 
-  /* where this attempt stands against the one before it (the fix loop) */
+  /* where this attempt stands against the one before it, in numbers the
+     student can read: the line, the type, the lines that changed */
   function fixBanner(rec, dx) {
     if (!rec || !rec.prev) return '';
-    var p = rec.prev, msg, cls = '';
-    if (dx.status === 'correct') { msg = 'اتصلّح. كل السطور ماشية صح دلوقتي.'; cls = ' good'; }
-    else if (dx.status === 'mistake' && dx.line > p.line) { msg = TZ.tf('السطر {a} اتصلّح. الغلط اللي بعده في السطر {b}.', { a: p.line, b: dx.line }); cls = ' good'; }
-    else if (dx.status === 'mistake' && dx.line === p.line) {
-      var same = dx.typeId === p.typeId;
-      msg = TZ.tf('السطر {a} لسه فيه غلط', { a: p.line }) + (same ? TZ.t(' من نفس النوع.') : TZ.t('، بس نوعه اتغيّر: ') + labelOf(dx.typeId) + '.');
-    } else { msg = 'جرّبت تصلّح، وده التشخيص الجديد.'; }
-    return '<div class="fixed-note' + cls + '" role="status"><span class="micro">محاولة تصليح</span><span>' + esc(msg) + '</span></div>';
+    var prevRec = TZ.getRecord(rec.prev.id);
+    var prevDx = prevRec ? TZ.diagnoseRecord(prevRec) : null;
+    var changed = 0, i;
+    if (prevRec) {
+      var n = Math.max(rec.w.length, prevRec.w.length);
+      for (i = 0; i < n; i++) if ((rec.w[i] || '') !== (prevRec.w[i] || '')) changed++;
+    }
+    function cell(label, d) {
+      if (!d) return '<div class="ba-cell"><span class="micro">' + esc(label) + '</span><b>—</b></div>';
+      if (d.status === 'mistake') {
+        return '<div class="ba-cell"><span class="micro">' + esc(label) + '</span>' +
+          '<b>' + esc(TZ.tf('الغلط في السطر {a}', { a: d.line })) + '</b>' +
+          '<span class="ba-t">' + esc(typeName(d.typeId)) + '</span></div>';
+      }
+      var b = d.status === 'correct' ? TZ.t('مفيش غلط') : (d.status === 'incomplete' ? TZ.t('الحل ناقص') : TZ.t('مش قادر أسمّي النوع'));
+      return '<div class="ba-cell"><span class="micro">' + esc(label) + '</span><b>' + esc(b) + '</b>' +
+        '<span class="ba-t">' + esc(TZ.tf('{n} سطر', { n: d.lines.length })) + '</span></div>';
+    }
+    var good = dx.status === 'correct' || (prevDx && dx.status === 'mistake' && dx.line > prevDx.line);
+    return '<div class="ba card' + (good ? ' good' : '') + '" role="status">' +
+      '<div class="ba-h"><span class="micro">' + TZ.t('محاولة تصليح') + '</span>' +
+        '<span class="ba-n">' + TZ.tf('محاولة {n}', { n: attemptNo(rec) }) + '</span></div>' +
+      '<div class="ba-grid">' + cell(TZ.t('قبل'), prevDx) + cell(TZ.t('بعد'), dx) + '</div>' +
+      '<div class="ba-foot">' + esc(TZ.tf('اتغيّر {n} من {m} سطر', { n: changed, m: Math.max(rec.w.length, prevRec ? prevRec.w.length : rec.w.length) })) + '</div>' +
+    '</div>';
+  }
+
+  /* after a review attempt: did the mistake come back or not */
+  function reviewBanner(rec, dx) {
+    if (!rec || !rec.reviewOf) return '';
+    var it = TZ.S.reviews[rec.reviewOf];
+    var ok = dx.status === 'correct';
+    var msg = ok
+      ? (it && it.due ? TZ.tf('تمام. المسألة بترجع لك {when}.', { when: dueLabel(it.due) }) : TZ.t('تمام. المسألة دي اتقنت، ومش هترجع تاني.'))
+      : TZ.tf('لسه محتاجة شغل. بترجع لك {when}.', { when: it && it.due ? dueLabel(it.due) : TZ.t('بكرة') });
+    return '<div class="ba card' + (ok ? ' good' : '') + '" role="status">' +
+      '<div class="ba-h"><span class="micro">' + TZ.t('مراجعة') + '</span><span class="ba-n">' + esc(typeName(it ? it.typeId : rec.typeId)) + '</span></div>' +
+      '<div class="ba-foot">' + esc(msg) + '</div></div>';
   }
 
   /* the trust device: the types it did not pick, each with one reason */
@@ -248,7 +341,7 @@
       var t = TZ.typeDef(w.type_id || w.typeId);
       return '<li><span class="why-t">' + esc(t ? t.label : (w.type || '')) + '</span><span class="why-r">' + TZ.rich(w.reason || '') + '</span></li>';
     }).join('');
-    return '<details class="why" open><summary><span>ليه مش الأنواع التانية؟</span><span class="micro">' + list.length + ' أنواع استبعدتها</span></summary>' +
+    return '<details class="why" open><summary><span>ليه مش الأنواع التانية؟</span><span class="micro">' + TZ.tf('{n} أنواع استبعدتها', { n: list.length }) + '</span></summary>' +
       '<ul class="why-list">' + rows + '</ul></details>';
   }
 
@@ -313,6 +406,7 @@
 
     var rot = (isMistake && t) ? '<span class="rot">' + esc(t.label) + '</span>' : '';
     var body =
+      reviewBanner(rec, dx) +
       fixBanner(rec, dx) +
       '<div class="eyebrow" aria-live="polite">' + esc(eyebrow) + '</div>' +
       pageHTML(dx) +
@@ -518,6 +612,71 @@
     return n;
   }
 
+  /* the weak-spot map: every published type, how often it came up on this
+     device, how that compares with the week before, and how far the reviews
+     have got. Every number comes from records stored here; nothing is
+     estimated. */
+  function spotMap(recs) {
+    var types = D.taxonomy.filter(function (t) { return t.id !== 'none'; });
+    var counts = {}, total = 0;
+    recs.forEach(function (r) {
+      var k = r.typeId || 'none';
+      counts[k] = (counts[k] || 0) + 1;
+      total++;
+    });
+    var weekAgo = Date.now() - 7 * DAY, twoWeeks = Date.now() - 14 * DAY;
+    var rows = types.map(function (t) {
+      var c = counts[t.id] || 0;
+      var recent = recs.filter(function (r) { return r.typeId === t.id && r.t >= weekAgo; }).length;
+      var before = recs.filter(function (r) { return r.typeId === t.id && r.t >= twoWeeks && r.t < weekAgo; }).length;
+      return { t: t, c: c, recent: recent, before: before, share: total ? Math.round((c / total) * 100) : 0 };
+    }).filter(function (r) { return r.c > 0; })
+      .sort(function (a, b) { return b.c - a.c; });
+
+    if (!rows.length) return '';
+    var max = rows[0].c;
+    var mastered = {}, waiting = {};
+    Object.keys(TZ.S.reviews).forEach(function (id) {
+      var it = TZ.S.reviews[id];
+      if (it.due) waiting[it.typeId] = (waiting[it.typeId] || 0) + 1;
+      else mastered[it.typeId] = (mastered[it.typeId] || 0) + 1;
+    });
+
+    var body = rows.map(function (r) {
+      var arrow = r.recent > r.before ? '↑' : (r.recent < r.before ? '↓' : '=');
+      var trCls = r.recent > r.before ? ' up' : (r.recent < r.before ? ' down' : '');
+      return '<div class="map-row">' +
+        '<div class="map-l"><span class="tg" aria-hidden="true">' + esc(r.t.glyph) + '</span><span>' + esc(r.t.label) + '</span></div>' +
+        '<div class="map-bar"><i style="width:' + Math.max(6, r.share) + '%"></i></div>' +
+        '<div class="map-n"><b class="num">' + r.c + '</b><span class="num">' + r.share + '%</span></div>' +
+        '<div class="map-tr' + trCls + '" title="' + esc(TZ.t('آخر 7 أيام مقابل الـ7 اللي قبلها')) + '">' + arrow +
+          ' <span class="num">' + r.recent + '</span>/<span class="num">' + r.before + '</span></div>' +
+        (mastered[r.t.id] || waiting[r.t.id]
+          ? '<div class="map-m">' + (mastered[r.t.id] ? '<span class="num">' + mastered[r.t.id] + '</span> ' + TZ.t('اتقن') : '') +
+            (waiting[r.t.id] ? '<span class="num">' + waiting[r.t.id] + '</span> ' + TZ.t('في الجدول') : '') + '</div>'
+          : '<div class="map-m"></div>') +
+      '</div>';
+    }).join('');
+
+    var top = rows[0];
+    var tie = rows.length > 1 && rows[1].c === top.c;
+    var recentAll = recs.filter(function (r) { return r.t >= weekAgo; }).length;
+    var beforeAll = recs.filter(function (r) { return r.t >= twoWeeks && r.t < weekAgo; }).length;
+    var summary = tie
+      ? TZ.tf('مفيش نوع متكرر أكتر من التاني لحد دلوقتي: {names} كلهم {n}. آخر 7 أيام: {a}، والـ7 اللي قبلها: {b}.', {
+          names: rows.filter(function (r) { return r.c === top.c; }).map(function (r) { return '<b>' + esc(r.t.label) + '</b>'; }).join('، '),
+          n: '<span class="num">' + top.c + '</span>',
+          a: '<span class="num">' + recentAll + '</span>', b: '<span class="num">' + beforeAll + '</span>'
+        })
+      : TZ.tf('أكتر نوع عندك {top}: {n} من {total}. آخر 7 أيام: {a}، والـ7 اللي قبلها: {b}.', {
+          top: '<b>' + esc(top.t.label) + '</b>', n: '<span class="num">' + top.c + '</span>',
+          total: '<span class="num">' + total + '</span>', a: '<span class="num">' + recentAll + '</span>', b: '<span class="num">' + beforeAll + '</span>'
+        });
+    return '<p class="read-line">' + summary + '</p>' +
+      '<div class="map">' + body + '</div>' +
+      '<div class="map-key micro">' + TZ.t('آخر 7 أيام مقابل الـ7 اللي قبلها · النسبة من كل المسائل على الجهاز ده') + '</div>';
+  }
+
   function fileScreen() {
     var recs = S.records.slice().reverse();
     var T = tallyOf(S.records);
@@ -554,14 +713,16 @@
     var streak = st >= 2 ? '<p class="streak"><span class="dot" aria-hidden="true"></span>' + st + ' أيام ورا بعض بتتمرّن.</p>' : '';
 
     var s1 = '<h1 class="x-title">ملفك</h1>' +
-      '<p class="read-line">' + TZ.tf('شخّصت {n} {p} على الجهاز ده. الغلط اللي بيتكرر عندك {top}، {a} من {b}.', {
+      '<p class="read-line">' + TZ.tf(T.total === 2 ? 'شخّصت مسألتين على الجهاز ده. الغلط اللي بيتكرر عندك {top}، {a} من {b}.' : 'شخّصت {n} {p} على الجهاز ده. الغلط اللي بيتكرر عندك {top}، {a} من {b}.', {
         n: '<b class="num">' + T.total + '</b>',
         p: TZ.plural(T.total),
         top: '<b>' + esc(labelOf(topId || 'ok')) + '</b>',
         a: '<span class="num">' + (T.counts[topId] || 0) + '</span>',
         b: '<span class="num">' + T.total + '</span>'
       }) + '</p>' +
-      '<div class="cells" style="--cols:' + (four.length <= 6 ? four.length : Math.ceil(four.length / 2)) + '">' + cells + '</div>' + streak;
+      spotMap(S.records) + streak +
+      reviewLine() +
+      '<p class="fineprint">' + TZ.t('كل رقم هنا من المسائل اللي اتشخصت على الجهاز ده بس. مفيش حسابات ومفيش بيانات من أي مكان تاني.') + '</p>';
 
     var s2 = '<h2>' + (recs.length > 10 ? esc(TZ.tf('آخر {n} مسائل', { n: '10' })) : esc(TZ.t('آخر المسائل'))) + '</h2>' +
       '<ul class="rec-list">' + last + '</ul>';
@@ -577,6 +738,24 @@
 
     return subbar('ملفي', '#/') + '<div class="wrap">' +
       sec('04', 'ملفك', s1) + sec('05', 'آخر المسائل', s2) + sec('06', 'ورقة المدرّس', s3) + '</div>';
+  }
+
+  /* one line about the return schedule, with the next date */
+  function reviewLine() {
+    var due = TZ.dueReviews();
+    var sched = TZ.scheduledReviews();
+    var mastered = TZ.masteredCount();
+    if (!sched.length && !mastered) return '';
+    var next = sched.filter(function (s) { return s.item.due > Date.now(); })[0];
+    var bits = [];
+    if (due.length) bits.push('<b class="num">' + due.length + '</b> ' + TZ.t('مستنية دلوقتي'));
+    if (next) bits.push(TZ.t('أقرب مراجعة') + ' <b>' + esc(dueLabel(next.item.due)) + '</b>');
+    if (mastered) bits.push('<b class="num">' + mastered + '</b> ' + TZ.t('اتقنوا'));
+    return '<div class="rv-line">' +
+      '<span class="micro">' + TZ.t('المراجعة') + '</span>' +
+      '<span>' + bits.join(' · ') + '</span>' +
+      '<button type="button" class="btn btn-quiet btn-sm" data-act="go" data-to="#/review">' + TZ.t('افتح المراجعة') + '</button>' +
+    '</div>';
   }
 
   function teacherDoc(T) {
@@ -672,6 +851,67 @@
       '<div id="exam-out">' + out + '</div>') + '</div>';
   }
 
+  /* ---------- 6. review ---------- */
+  /* What is due now, what is scheduled, and how the 1/3/7 rhythm works. It
+     is all in this browser: there are no accounts and no notifications
+     outside the page, and the screen says so. */
+  function reviewScreen() {
+    var due = TZ.dueReviews();
+    var sched = TZ.scheduledReviews();
+    var mastered = TZ.masteredCount();
+
+    var note = '<p class="fineprint">' + TZ.t('الجدول ده محفوظ في المتصفح على الجهاز ده. مفيش حسابات ومفيش إشعارات برة الصفحة: لو مسحت بيانات المتصفح أو فتحت من جهاز تاني، الجدول مش هيكون موجود.') + '</p>';
+
+    if (!due.length && !sched.length) {
+      return subbar(TZ.t('المراجعة'), '#/') + '<div class="wrap">' + sec('07', TZ.t('المراجعة'),
+        '<h1 class="x-title">' + TZ.t('مفيش مسائل في الجدول') + '</h1>' +
+        '<p class="lede">' + TZ.t('كل مسألة يتسمّى فيها الغلط بتدخل جدول المراجعة: بعد يوم، وبعد 3 أيام، وبعد أسبوع. لسه مفيش مسألة اتشخصت على الجهاز ده.') + '</p>' +
+        '<div class="cta-row"><button type="button" class="btn btn-primary" data-act="go" data-to="#/"><span>' + TZ.t('ابدأ بمسألة') + '</span>' + ICON_ARROW + '</button></div>' +
+        note) + '</div>';
+    }
+
+    var items = due.map(function (d) {
+      var rec = TZ.getRecord(d.item.recId);
+      var first = rec ? (rec.q || (rec.w && rec.w[0]) || '') : '';
+      var t = TZ.typeDef(d.item.typeId);
+      return '<li class="rv">' +
+        '<div class="rv-top"><span class="tchip">' + esc(t ? t.label : TZ.t('مش محدد')) + '</span>' +
+          '<span class="rv-due">' + esc(dueLabel(d.item.due)) + '</span></div>' +
+        '<div class="rv-q" dir="' + (TZ.hasAr(first) ? 'rtl' : 'ltr') + '">' + TZ.lineHTML(first) + '</div>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-act="review-go" data-key="' + esc(d.key) + '"><span>' + TZ.t('حلّها تاني') + '</span></button>' +
+      '</li>';
+    }).join('');
+
+    var upcoming = sched.filter(function (s) { return s.item.due > Date.now(); }).slice(0, 6).map(function (s) {
+      var rec = TZ.getRecord(s.item.recId);
+      var first = rec ? (rec.q || (rec.w && rec.w[0]) || '') : '';
+      return '<li class="rv-up"><span class="rv-up-d">' + esc(dueLabel(s.item.due)) + '</span>' +
+        '<span class="rv-up-q math" dir="' + (TZ.hasAr(first) ? 'rtl' : 'ltr') + '">' + esc(first.length > 40 ? first.slice(0, 40) + '…' : first) + '</span>' +
+        '<span class="tchip">' + esc(typeName(s.item.typeId)) + '</span></li>';
+    }).join('');
+
+    var rhythm = '<div class="rhythm">' +
+      [1, 3, 7].map(function (n) {
+        return '<div class="rh"><b class="num">' + n + '</b><span>' + TZ.t(n === 1 ? 'يوم' : 'أيام') + '</span></div>';
+      }).join('') + '</div>';
+
+    var body =
+      '<h1 class="x-title">' + TZ.t('مسائل مستنية ترجع لها') + '</h1>' +
+      '<p class="lede">' + TZ.t('تمييز بيرجّع لك المسألة بعد يوم، وبعد 3 أيام، وبعد أسبوع. لو حليتها صح، المسافة بتزيد؛ لو غلطت تاني، بترجع لبكرة.') + '</p>' +
+      rhythm +
+      (due.length
+        ? '<h2 class="rv-h">' + TZ.tf('مستنية دلوقتي ({n})', { n: due.length }) + '</h2><ol class="rv-list">' + items + '</ol>'
+        : '<div class="card rv-clear"><b>' + TZ.t('مفيش حاجة مستنية دلوقتي.') + '</b> ' + TZ.t('أقرب مسألة هترجع لك ') + esc(sched.length ? dueLabel(sched[0].item.due) : '—') + '.</div>') +
+      (upcoming ? '<h2 class="rv-h">' + TZ.t('بعد كده') + '</h2><ul class="rv-ups">' + upcoming + '</ul>' : '') +
+      '<div class="rv-stats">' +
+        '<div><b class="num">' + sched.length + '</b><span>' + TZ.t('في الجدول') + '</span></div>' +
+        '<div><b class="num">' + mastered + '</b><span>' + TZ.t('اتقنوا') + '</span></div>' +
+      '</div>' +
+      note;
+
+    return subbar(TZ.t('المراجعة'), '#/') + '<div class="wrap">' + sec('07', TZ.t('المراجعة'), body) + '</div>';
+  }
+
   /* the downloaded file: the same document, standalone and printable */
   function exportHTML() {
     var T = tallyOf(S.records);
@@ -711,7 +951,8 @@
     file: 'ملفي — تمييز',
     confirm: 'تأكيد — تمييز',
     practice: 'تمارين — تمييز',
-    exam: 'ورقة امتحان — تمييز'
+    exam: 'ورقة امتحان — تمييز',
+    review: 'المراجعة — تمييز'
   };
 
   var focusIdx = 0;
@@ -762,6 +1003,7 @@
   TZ.screens.confirm = confirmScreen;
   TZ.screens.practice = practice;
   TZ.screens.exam = examScreen;
+  TZ.screens.review = reviewScreen;
   TZ.afterRender = afterRender;
   TZ.updateCount = updateCount;
   TZ.paintGutter = paintGutter;
