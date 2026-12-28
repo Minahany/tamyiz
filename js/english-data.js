@@ -38,6 +38,51 @@ window.TAMYIZ_EN_DATA = {
       rule: 'The last line has to answer exactly the quantity the question asked for, not a nearby quantity.',
       avoid: 'Before you stop, read the last sentence of the question again and ask: is this what I was asked for?'
     },
+    'distribution': {
+      label: 'Incomplete distribution',
+      short: 'a term never got multiplied',
+      plain: 'The number outside the bracket was not multiplied into every term inside it.',
+      glyph: '⤢',
+      definition: 'A bracket with more than one term, and the multiplication outside reached only some of them.',
+      rule: 'a(b + c) = ab + ac. The multiplication goes into every term inside the bracket, not just the first.',
+      avoid: 'After you open a bracket, count the terms: the result has to have as many terms as the bracket did.'
+    },
+    'square': {
+      label: 'Squared bracket',
+      short: 'the middle term is missing',
+      plain: 'The square of a bracket is not the square of each term on its own.',
+      glyph: '²',
+      definition: 'The square of a two-term bracket has three terms, and the middle one is the one that goes missing.',
+      rule: '(a + b)² = a² + 2ab + b², and (a − b)² = a² − 2ab + b². The middle term is twice the product of the two terms.',
+      avoid: 'Write the middle term (2ab) first, before the two squares, then check its sign.'
+    },
+    'fraction': {
+      label: 'Fractions added wrong',
+      short: 'no common denominator',
+      plain: 'The fractions were added without a common denominator.',
+      glyph: '½',
+      definition: 'Fractions with different denominators added or subtracted without making the denominators the same first.',
+      rule: 'Make the denominators the same first, then add the numerators only. The denominator stays as it is.',
+      avoid: 'Before adding fractions, put the denominators next to each other and ask: are they the same? If not, make them the same first.'
+    },
+    'like-terms': {
+      label: 'Unlike terms combined',
+      short: 'a term and a number added together',
+      plain: 'A term with a variable was added to a number as if they were the same kind of thing.',
+      glyph: 'x',
+      definition: 'A term with a variable added to a constant, or terms with different variables added, as if they were alike.',
+      rule: 'Only like terms combine: 2x + 3x = 5x, but 2x + 3 stays 2x + 3.',
+      avoid: 'Underline the terms with the same variable and add those on their own, and the constants on their own.'
+    },
+    'arithmetic': {
+      label: 'Arithmetic slip',
+      short: 'the number came out wrong',
+      plain: 'The arithmetic itself is wrong, not the shape of the step.',
+      glyph: '=',
+      definition: 'The arithmetic was carried out wrong: the result is not the result of the numbers written on that line.',
+      rule: 'Check each operation on its own before moving on: subtraction checks addition, division checks multiplication.',
+      avoid: 'Check the operation backwards (subtract to check the addition, divide to check the multiplication) before writing the next line.'
+    },
     'unit': {
       label: 'Unit error',
       short: 'two different units',
